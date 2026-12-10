@@ -68,7 +68,7 @@ No code required.
    you pedal, brakes, coasting, steering, lean, and the camera.
 
 Top speed is in metres per second. **14 is about 50 km/h** (multiply by 3.6
-to get km/h). Each number has a short note under it in the Inspector.
+to get km/h). Hover a number in the Inspector to see its short note.
 
 ## Export for Windows (Steam path)
 

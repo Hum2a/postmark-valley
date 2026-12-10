@@ -159,9 +159,9 @@ func _hill(village: Node3D) -> void:
 	# A real ramp, not just a tilted picture. The old box was rotated on the
 	# mesh only, had no collision, and its south face was a step, so the bike
 	# either fell through it or would have stopped dead on the lip.
-	# Positive X tilt puts the south end (toward the village, +Z) on the ground
-	# and the north end up in the air. The body is thin so that south lip sits
-	# just under the ground instead of sticking up as a kerb.
+	# Positive X tilt puts the south end (toward the village, +Z) down and the
+	# north end up. The top of that south lip is 2 cm above the grass, so it
+	# reads as flush instead of a kerb the bike would stop on.
 	var ramp_size := Vector3(16.0, 0.3, 24.0)
 	var tilt_deg := 11.0
 	var tilt := deg_to_rad(tilt_deg)
@@ -194,9 +194,17 @@ func _hill(village: Node3D) -> void:
 	stripe.material_override = _mat(Color(0.62, 0.5, 0.32))
 	ramp.add_child(stripe)
 	_label(village, "HILL", Vector3(-18, center_y + 3.2, -38), 72)
-	refs["hill_centre"] = Vector3(-18, 0, -30)
-	# Covers the whole ramp, so the winter "icy / slow" zone matches the slope you can ride.
-	refs["hill_radius"] = 14.0
+	var hill_centre := Vector3(-18.0, 0.0, -30.0)
+	refs["hill_centre"] = hill_centre
+	# Winter slows you anywhere on the slope, including the high corners.
+	# A fixed 14 m circle missed those corners (they sit about 15 m out).
+	var furthest := 0.0
+	for sx in [-1.0, 1.0]:
+		for sy in [-1.0, 1.0]:
+			for sz in [-1.0, 1.0]:
+				var local := Vector3(sx * ramp_size.x, sy * ramp_size.y, sz * ramp_size.z) * 0.5
+				furthest = maxf(furthest, ramp.to_global(local).distance_to(hill_centre))
+	refs["hill_radius"] = furthest + 1.0
 
 func _river_and_pond(village: Node3D) -> void:
 	# River along the west edge.
