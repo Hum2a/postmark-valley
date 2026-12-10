@@ -40,9 +40,15 @@ func deliver(cottage_id: String) -> bool:
 	delivered[cottage_id] = true
 	parcels_in_satchel -= 1
 	trust += 1
-	parcel_delivered.emit(cottage_id, delivered_count(), TOTAL_PARCELS)
+	# Open the gate before the signals fire. Listeners (the gate collider)
+	# read this flag when a parcel is delivered. Setting it afterwards meant
+	# the gate stayed solid even though the message said it was open.
+	var opened_gate := false
 	if delivered_count() == 1 and not garden_shortcut_open:
 		garden_shortcut_open = true
+		opened_gate = true
+	parcel_delivered.emit(cottage_id, delivered_count(), TOTAL_PARCELS)
+	if opened_gate:
 		trust_unlocked.emit()
 	if delivered_count() >= TOTAL_PARCELS:
 		all_delivered.emit()

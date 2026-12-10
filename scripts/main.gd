@@ -5,6 +5,7 @@ extends Node3D
 
 const SAVE_PATH: String = "user://savegame.json"
 const INTERACT_RANGE: float = 3.5
+const BIKE_SCENE: PackedScene = preload("res://scenes/player_bike.tscn")
 
 var season_manager: SeasonManager
 var delivery_manager: DeliveryManager
@@ -21,6 +22,14 @@ var _message_timer: float = 0.0
 var _autotest: bool = false
 var _autotest_step: int = 0
 var _autotest_wait: int = 0
+var _autotest_failed: bool = false
+var _feel_state: int = 0
+var _feel_frame: int = 0
+var _feel_yaw: float = 0.0
+var _feel_max_y: float = 0.0
+var _feel_min_y: float = 0.0
+var _feel_climbed: bool = false
+var _feel_blockers_checked: bool = false
 
 func _ready() -> void:
 	_setup_input()
@@ -38,9 +47,10 @@ func _ready() -> void:
 	add_child(builder)
 	village = builder.build(self)
 
-	bike = BikeController.new()
+	# Scene, not .new(), so the exported feel numbers show in the Inspector.
+	bike = BIKE_SCENE.instantiate() as BikeController
 	bike.name = "PlayerBike"
-	bike.position = Vector3(0, 0.2, -10)
+	bike.position = Vector3(0, 0.3, -10)
 	bike.rotation.y = PI  # face the village green
 	add_child(bike)
 
@@ -184,7 +194,12 @@ func _interact() -> void:
 		"deliver":
 			var cottage_id: String = target["id"]
 			if delivery_manager.deliver(cottage_id):
-				_show_message("Delivered to %s!" % cottage_id)
+				if delivery_manager.delivered_count() == 1:
+					# The trust signal also sets a message, then this line runs
+					# and would hide it. Say both things in the line the player keeps.
+					_show_message("Delivered to %s! The garden gate is open." % cottage_id)
+				else:
+					_show_message("Delivered to %s!" % cottage_id)
 		"npc":
 			_show_message("Mabel: \"%s\"" % dialogue.next_line())
 
@@ -196,9 +211,12 @@ func _apply_season() -> void:
 	var ice: Node3D = village["ice"]
 	var pond_blocker: StaticBody3D = village["pond_blocker"]
 	flood.visible = riverside == SeasonManager.RouteState.BLOCKED
-	flood_blocker.set_deferred("disabled", riverside != SeasonManager.RouteState.BLOCKED)
+	# Solid when the route is blocked. The body itself has no on/off switch;
+	# the collision shape does. Setting "disabled" on the body did nothing,
+	# so the flood, the pond and the gate stayed solid after they "opened".
+	_set_blocker_solid(flood_blocker, riverside == SeasonManager.RouteState.BLOCKED)
 	ice.visible = pond == SeasonManager.RouteState.OPEN
-	pond_blocker.set_deferred("disabled", pond == SeasonManager.RouteState.OPEN)
+	_set_blocker_solid(pond_blocker, pond != SeasonManager.RouteState.OPEN)
 	# Delivery markers: hide a cottage's marker once its parcel is delivered.
 	var markers: Dictionary = village["parcel_markers"]
 	for cottage_id in markers.keys():
@@ -209,7 +227,7 @@ func _apply_season() -> void:
 	var gate: Node3D = village["garden_gate"]
 	var gate_blocker: StaticBody3D = village["garden_blocker"]
 	gate.visible = not delivery_manager.garden_shortcut_open
-	gate_blocker.set_deferred("disabled", delivery_manager.garden_shortcut_open)
+	_set_blocker_solid(gate_blocker, not delivery_manager.garden_shortcut_open)
 
 func _on_season_changed(_new_season: int) -> void:
 	_apply_season()
@@ -224,6 +242,7 @@ func _on_all_delivered() -> void:
 	_show_message("Round complete! All 3 parcels delivered. Day %d done — press N to pass time." % day_cycle.day)
 
 func _on_trust_unlocked() -> void:
+	_apply_season()
 	_show_message("Mabel trusts you now — the garden gate is open!")
 
 func _on_bell() -> void:
@@ -272,6 +291,15 @@ func load_game() -> bool:
 # trust unlock, save/load. Prints AUTOTEST PASS / AUTOTEST FAIL and quits.
 
 func _autotest_tick() -> void:
+	# quit() doesn't stop the function immediately. Never keep going after a fail,
+	# or a later check could still print AUTOTEST PASS.
+	if _autotest_failed:
+		return
+	# Riding checks run after the loop above. They need every frame, not the
+	# 5-frame step used by the teleport checks.
+	if _autotest_step >= 8:
+		_autotest_feel()
+		return
 	_autotest_wait += 1
 	if _autotest_wait < 5:
 		return
@@ -282,6 +310,8 @@ func _autotest_tick() -> void:
 			_autotest_check(season_manager.get_route_state("riverside_path") == SeasonManager.RouteState.BLOCKED, "spring riverside flooded/blocked")
 			_autotest_check(season_manager.get_route_state("pond_crossing") == SeasonManager.RouteState.BLOCKED, "pond blocked outside winter")
 			_autotest_check(season_manager.get_route_state("hill_path") == SeasonManager.RouteState.OPEN, "hill open in spring")
+			_autotest_check(_blocker_is_solid(village["flood_blocker"]), "spring flood wall actually blocks the path")
+			_autotest_check(_blocker_is_solid(village["pond_blocker"]), "pond wall actually blocks the crossing")
 		1:
 			_teleport_bike(village["pickup_point"])
 			_autotest_check(delivery_manager.pick_up_parcels(), "pickup at post office")
@@ -292,6 +322,8 @@ func _autotest_tick() -> void:
 			_autotest_check(delivery_manager.trust == 1, "trust is 1 after first delivery")
 			_autotest_check(delivery_manager.garden_shortcut_open, "garden shortcut unlocked by trust")
 		3:
+			# A frame has passed since cottage A, so the gate shape has updated.
+			_autotest_check(not _blocker_is_solid(village["garden_blocker"]), "garden gate opens as soon as trust is earned")
 			_teleport_bike((village["delivery_points"] as Dictionary)["cottage_b"])
 			_autotest_check(delivery_manager.deliver("cottage_b"), "deliver cottage B")
 		4:
@@ -304,6 +336,8 @@ func _autotest_tick() -> void:
 			_autotest_check(season_manager.get_route_state("hill_path") == SeasonManager.RouteState.SLOW, "winter hill icy/slow")
 			_autotest_check(season_manager.get_route_state("riverside_path") == SeasonManager.RouteState.OPEN, "winter riverside open again")
 		6:
+			_autotest_check(not _blocker_is_solid(village["pond_blocker"]), "winter pond shortcut is physically open")
+			_autotest_check(not _blocker_is_solid(village["flood_blocker"]), "winter riverside is physically open")
 			_autotest_check(save_game(), "save game")
 			delivery_manager.reset_round()
 			season_manager.set_season(SeasonManager.Season.SPRING)
@@ -312,19 +346,144 @@ func _autotest_tick() -> void:
 			_autotest_check(delivery_manager.trust == 3, "load restores trust (1 per delivery x3)")
 			_autotest_check(season_manager.current_season == SeasonManager.Season.WINTER, "load restores winter")
 		7:
-			print("AUTOTEST PASS — vertical slice loop verified")
-			get_tree().quit(0)
+			# Loop checks passed. Riding checks come next — don't quit yet.
+			_autotest_step = 8
+			_feel_state = 0
 			return
 	_autotest_step += 1
+
+# Riding feel: top speed, camera, ground, steering, walls, the hill.
+# Summer, because the save/load check above leaves the game in winter,
+# and winter makes the hill icy. These checks are about the bike itself.
+func _autotest_feel() -> void:
+	match _feel_state:
+		0:
+			season_manager.set_season(SeasonManager.Season.SUMMER)
+			_release_ride_actions()
+			_teleport_bike(Vector3(40, 0.4, 40))
+			bike.rotation = Vector3.ZERO
+			bike.snap_camera_behind()
+			_feel_frame = Engine.get_physics_frames()
+			_feel_state = 1
+		1:
+			if not _feel_blockers_checked:
+				_feel_blockers_checked = true
+				_autotest_check(not _blocker_is_solid(village["garden_blocker"]), "garden shortcut is physically open after trust")
+			if bike.is_on_floor():
+				_release_ride_actions()
+				bike.speed = 0.0
+				bike.velocity = Vector3.ZERO
+				Input.action_press("pedal_forward")
+				_feel_frame = Engine.get_physics_frames()
+				_feel_state = 2
+			elif _phys_elapsed(_feel_frame) > 2.0:
+				_autotest_check(false, "bike lands on the ground after spawn")
+		2:
+			var elapsed := _phys_elapsed(_feel_frame)
+			if bike.speed >= bike.max_speed * 0.9:
+				_autotest_check(elapsed <= 3.5, "bike reaches near top speed within 3.5s (took %.2fs)" % elapsed)
+				_autotest_check(bike.camera_is_behind(0.7), "camera stays behind the bike while riding straight")
+				var y: float = bike.global_position.y
+				_autotest_check(bike.is_on_floor() and y > -0.25 and y < 2.5, "bike stays on the ground while riding (y=%.2f)" % y)
+				_feel_yaw = bike.rotation.y
+				Input.action_press("steer_right")
+				_feel_frame = Engine.get_physics_frames()
+				_feel_state = 3
+			elif elapsed > 3.5:
+				_autotest_check(false, "bike reaches near top speed within 3.5s (only %.1f m/s)" % bike.speed)
+		3:
+			if _phys_elapsed(_feel_frame) >= 1.0:
+				var dyaw := absf(wrapf(bike.rotation.y - _feel_yaw, -PI, PI))
+				_autotest_check(rad_to_deg(dyaw) > 40.0, "steering turns the bike at speed (%.0f degrees in 1s)" % rad_to_deg(dyaw))
+				_autotest_check(bike.camera_is_behind(0.45), "camera stays behind the bike through a turn")
+				Input.action_release("steer_right")
+				Input.action_release("pedal_forward")
+				_feel_state = 4
+		4:
+			_release_ride_actions()
+			_teleport_bike(Vector3(0, 0.5, -12))
+			bike.rotation = Vector3.ZERO  # face -Z, into the post office
+			bike.speed = 0.0
+			bike.velocity = Vector3.ZERO
+			bike.snap_camera_behind()
+			Input.action_press("pedal_forward")
+			_feel_frame = Engine.get_physics_frames()
+			_feel_state = 5
+		5:
+			if _phys_elapsed(_feel_frame) >= 2.0:
+				var p := bike.global_position
+				# The office front is at z=-14.5. Inside the building is further north.
+				var stopped_outside := p.z > -14.7 and p.y > -0.25
+				_autotest_check(stopped_outside, "bike stops at the post office instead of passing through (pos %s)" % p)
+				# Stay on the throttle and turn. A door should not be a trap.
+				Input.action_press("pedal_forward")
+				Input.action_press("steer_right")
+				_feel_frame = Engine.get_physics_frames()
+				_feel_state = 9
+		6:
+			_release_ride_actions()
+			_teleport_bike(Vector3(-18, 0.5, -16))
+			bike.rotation = Vector3.ZERO  # face -Z, up the south face of the hill
+			bike.speed = 0.0
+			bike.velocity = Vector3.ZERO
+			bike.snap_camera_behind()
+			Input.action_press("pedal_forward")
+			_feel_max_y = bike.global_position.y
+			_feel_min_y = bike.global_position.y
+			_feel_climbed = false
+			_feel_frame = Engine.get_physics_frames()
+			_feel_state = 7
+		7:
+			_feel_max_y = maxf(_feel_max_y, bike.global_position.y)
+			_feel_min_y = minf(_feel_min_y, bike.global_position.y)
+			if bike.is_on_floor() and bike.global_position.y > 1.5:
+				_feel_climbed = true
+			if _phys_elapsed(_feel_frame) >= 4.0:
+				_autotest_check(_feel_climbed, "bike can ride up the hill (max y %.2f)" % _feel_max_y)
+				_autotest_check(_feel_min_y > -1.0, "bike does not fall through the hill (min y %.2f)" % _feel_min_y)
+				_release_ride_actions()
+				if not _autotest_failed:
+					print("AUTOTEST PASS — vertical slice loop verified")
+					get_tree().quit(0)
+				_feel_state = 8
+		9:
+			if _phys_elapsed(_feel_frame) >= 1.5:
+				var slid: bool = absf(bike.global_position.x) > 0.6 and bike.global_position.y > -0.25
+				_autotest_check(slid, "bike can steer off a wall it is pressed against (pos %s)" % bike.global_position)
+				_release_ride_actions()
+				_feel_state = 6
+
+func _phys_elapsed(start_frame: int) -> float:
+	return float(Engine.get_physics_frames() - start_frame) / float(Engine.physics_ticks_per_second)
+
+func _release_ride_actions() -> void:
+	Input.action_release("pedal_forward")
+	Input.action_release("pedal_back")
+	Input.action_release("steer_left")
+	Input.action_release("steer_right")
+	Input.action_release("brake")
 
 func _autotest_check(ok: bool, what: String) -> void:
 	if ok:
 		print("AUTOTEST OK: ", what)
 	else:
 		print("AUTOTEST FAIL: ", what)
+		_autotest_failed = true
 		get_tree().quit(1)
+
+func _set_blocker_solid(body: StaticBody3D, solid: bool) -> void:
+	for child in body.get_children():
+		if child is CollisionShape3D:
+			(child as CollisionShape3D).set_deferred("disabled", not solid)
+
+func _blocker_is_solid(body: StaticBody3D) -> bool:
+	for child in body.get_children():
+		if child is CollisionShape3D and not (child as CollisionShape3D).disabled:
+			return true
+	return false
 
 func _teleport_bike(pos: Vector3) -> void:
 	bike.global_position = pos + Vector3(0, 0.3, 0)
 	bike.velocity = Vector3.ZERO
 	bike.speed = 0.0
+	bike.snap_camera_behind()

@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://cpostmarkbike01"]
+
+[ext_resource type="Script" uid="uid://c1gmtfh35k1nv" path="res://scripts/bike_controller.gd" id="1_bike"]
+
+[node name="PlayerBike" type="CharacterBody3D"]
+script = ExtResource("1_bike")

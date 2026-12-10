@@ -15,8 +15,14 @@ cottages. Earn residents' trust and shortcuts open up.
 
 **The slice, playable now:**
 - Grey-box village: post office (hub), village green + shop, 3 cottages, farm,
-  riverside path, hill, frozen-pond area
-- Bike movement — fast and breezy (W/S pedal, A/D steer, Space brake, B bell)
+  riverside path, a hill you can actually pedal up, frozen-pond area.
+  A low curb around the grass stops you riding off the edge of the map.
+- Bike movement — fast and breezy (W/S pedal, A/D steer, Space brake, B bell).
+  Top speed is about 50 km/h. The camera sits behind you and eases back into
+  place when you turn. As you go faster it pulls back a little and the view
+  widens, so the speed reads. Steering only works while you are rolling. If
+  you are bonked against a wall, hold A or D together with W and you will
+  turn off it.
 - Pick up 3 parcels at the post office (E) → deliver to 3 cottages (E)
 - One NPC, Mabel, with 4 short chat lines (E near her on the green)
 - Trust unlock: the first delivery opens the garden gate shortcut
@@ -41,12 +47,28 @@ godot --path .            # open the project in the editor
 # or press F5 in the editor to play
 ```
 
-Headless check of the whole loop (pickup → 3 deliveries → seasons → save/load):
+Headless check of the whole loop (pickup → 3 deliveries → seasons → save/load),
+plus the riding feel (gets near top speed within 3.5 seconds, camera stays
+behind the bike, the hill is rideable, walls and shortcuts actually block or
+open):
 
 ```sh
 godot --headless --path . -- --autotest
-# prints AUTOTEST PASS and exits 0 when the slice loop verifies
+# prints AUTOTEST PASS and exits 0. That run is 35 checks.
 ```
+
+## Tweak how the bike feels
+
+No code required.
+
+1. Open the project in Godot.
+2. In the FileSystem dock, double-click `scenes/player_bike.tscn`.
+3. Click the **PlayerBike** node.
+4. The Inspector on the right lists the riding numbers: top speed, how hard
+   you pedal, brakes, coasting, steering, lean, and the camera.
+
+Top speed is in metres per second. **14 is about 50 km/h** (multiply by 3.6
+to get km/h). Each number has a short note under it in the Inspector.
 
 ## Export for Windows (Steam path)
 
@@ -66,7 +88,8 @@ the $100 Steam Direct fee until the vertical slice plays well.
 ```
 project.godot
 export_presets.cfg
-scenes/main.tscn            # root scene (village/bike are built in code)
+scenes/main.tscn            # root scene (the village is built in code)
+scenes/player_bike.tscn     # the bike. Feel numbers live on this node.
 scripts/
   main.gd                   # wiring, HUD, input, save/load, autotest
   bike_controller.gd        # CharacterBody3D bike: pedal / steer / lean / bell

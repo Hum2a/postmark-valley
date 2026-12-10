@@ -90,6 +90,15 @@ func _ground(village: Node3D) -> void:
 	body.position = Vector3(0, -0.5, 0)
 	body.add_child(shape)
 	village.add_child(body)
+	# The grass stops at 65m. Without a kerb, riding past it drops you out of
+	# the world and you never land. A low wall turns that into a bump.
+	var edge := 62.0
+	var wall_h := 1.6
+	var curb := Color(0.42, 0.36, 0.28)
+	_box(village, Vector3(126.0, wall_h, 1.2), Vector3(0, wall_h * 0.5, edge), curb, true)
+	_box(village, Vector3(126.0, wall_h, 1.2), Vector3(0, wall_h * 0.5, -edge), curb, true)
+	_box(village, Vector3(1.2, wall_h, 126.0), Vector3(edge, wall_h * 0.5, 0), curb, true)
+	_box(village, Vector3(1.2, wall_h, 126.0), Vector3(-edge, wall_h * 0.5, 0), curb, true)
 
 func _paths(village: Node3D) -> void:
 	# Dirt paths: post office -> green -> cottages, and the low riverside path.
@@ -147,12 +156,47 @@ func _farm(village: Node3D) -> void:
 	_box(village, Vector3(14, 0.06, 10), Vector3(28, 0.03, -4), Color(0.6, 0.45, 0.25))
 
 func _hill(village: Node3D) -> void:
-	# Hill: a big ramp at the north-west. The hill_path route runs over it.
-	var ramp := _box(village, Vector3(18, 1.0, 16), Vector3(-18, 2.2, -30), Color(0.5, 0.6, 0.35))
-	ramp.rotation_degrees = Vector3(-14, 0, 0)
-	_label(village, "HILL", Vector3(-18, 6.5, -30), 72)
+	# A real ramp, not just a tilted picture. The old box was rotated on the
+	# mesh only, had no collision, and its south face was a step, so the bike
+	# either fell through it or would have stopped dead on the lip.
+	# Positive X tilt puts the south end (toward the village, +Z) on the ground
+	# and the north end up in the air. The body is thin so that south lip sits
+	# just under the ground instead of sticking up as a kerb.
+	var ramp_size := Vector3(16.0, 0.3, 24.0)
+	var tilt_deg := 11.0
+	var tilt := deg_to_rad(tilt_deg)
+	var half_z := ramp_size.z * 0.5
+	var half_y := ramp_size.y * 0.5
+	var south_top_y := half_y * cos(tilt) - half_z * sin(tilt)
+	var center_y := 0.02 - south_top_y
+	var ramp := StaticBody3D.new()
+	ramp.name = "HillRamp"
+	ramp.position = Vector3(-18.0, center_y, -30.0)
+	ramp.rotation_degrees = Vector3(tilt_deg, 0.0, 0.0)
+	village.add_child(ramp)
+	var mesh := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = ramp_size
+	mesh.mesh = box
+	mesh.material_override = _mat(Color(0.5, 0.6, 0.35))
+	ramp.add_child(mesh)
+	var shape_node := CollisionShape3D.new()
+	var box_shape := BoxShape3D.new()
+	box_shape.size = ramp_size
+	shape_node.shape = box_shape
+	ramp.add_child(shape_node)
+	# Dirt stripe so the rideable line reads. No extra collision — the ramp body has that.
+	var stripe := MeshInstance3D.new()
+	var stripe_mesh := BoxMesh.new()
+	stripe_mesh.size = Vector3(3.2, 0.06, ramp_size.z - 0.4)
+	stripe.mesh = stripe_mesh
+	stripe.position = Vector3(0.0, half_y + 0.03, 0.0)
+	stripe.material_override = _mat(Color(0.62, 0.5, 0.32))
+	ramp.add_child(stripe)
+	_label(village, "HILL", Vector3(-18, center_y + 3.2, -38), 72)
 	refs["hill_centre"] = Vector3(-18, 0, -30)
-	refs["hill_radius"] = 11.0
+	# Covers the whole ramp, so the winter "icy / slow" zone matches the slope you can ride.
+	refs["hill_radius"] = 14.0
 
 func _river_and_pond(village: Node3D) -> void:
 	# River along the west edge.
