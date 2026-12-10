@@ -38,17 +38,19 @@ signal bell_rung
 ## stored up while pressed against a cottage.
 @export var wall_scrub: float = 22.0
 ## How far the camera sits above the bike when you are rolling slowly.
-@export var camera_height: float = 2.6
+@export var camera_height: float = 2.35
 ## Camera height at top speed. A little higher, so the pullback still sees the rider.
-@export var camera_height_at_speed: float = 3.4
+@export var camera_height_at_speed: float = 3.0
 ## How far behind the bike the camera sits when you are rolling slowly.
-@export var camera_distance: float = 5.6
-## Camera distance at top speed. Pulls back so the village streams past.
-@export var camera_distance_at_speed: float = 8.6
-## Field of view at a standstill. Wider than a telephoto, so the lane feels open.
-@export var camera_fov: float = 66.0
-## Field of view at top speed. The widen is what makes 50 km/h feel fast.
-@export var camera_fov_at_speed: float = 80.0
+## Close enough that the rider stays readable.
+@export var camera_distance: float = 5.2
+## Camera distance at top speed. Pulls back a couple of metres, not a chase-cam zoom-out.
+@export var camera_distance_at_speed: float = 7.2
+## Field of view at a standstill. A touch wider than a telephoto, so the lane feels open.
+@export var camera_fov: float = 64.0
+## Field of view at top speed. The widen is what makes 50 km/h feel fast,
+## without going so wide the rider turns into a speck.
+@export var camera_fov_at_speed: float = 76.0
 ## How quickly the camera catches back up after a turn.
 ## Lower trails more. Higher is glued to the bike and feels twitchy.
 @export var camera_follow_sharpness: float = 5.0
@@ -77,6 +79,9 @@ func _ready() -> void:
 	# Keep our pedal speed on slopes; slope_pull above does the uphill/downhill feel.
 	floor_constant_speed = true
 	floor_stop_on_slope = true
+	# Brushing a corner should slide you along it. Leaving this on glues the
+	# bike to the wall, and a cottage corner feels like you got stuck.
+	floor_block_on_wall = false
 	safe_margin = 0.04
 	_build_collision()
 	_build_visual()
@@ -209,10 +214,18 @@ func _physics_process(delta: float) -> void:
 	var top: float = max_speed * speed_multiplier
 	speed = clampf(speed, -reverse_speed, top)
 
-	# No steering while you're stopped, otherwise the bike pivots like a turret.
-	# Once you're rolling, even slowly, the wheel bites (low_speed_turn).
+	# No steering while you're stopped on open ground, otherwise the bike pivots
+	# like a turret. Once you're rolling, even slowly, the wheel bites.
+	# Pressed into a wall is the exception. Bonking a cottage scrubs speed to
+	# zero, and with no steering at zero you can never peel off the door.
 	var steer_scale := 0.0
-	if absf(speed) > 0.35:
+	var jammed := is_on_wall() and absf(steer) > 0.1
+	if jammed:
+		steer_scale = maxf(low_speed_turn, clampf(absf(speed) / turn_full_lock_speed, 0.0, 1.0))
+		if absf(speed) < 2.2:
+			var crawl_sign := -1.0 if (pedal < 0.0 or speed < -0.2) else 1.0
+			speed = 2.2 * crawl_sign
+	elif absf(speed) > 0.35:
 		steer_scale = clampf(absf(speed) / turn_full_lock_speed, low_speed_turn, 1.0)
 	var steer_amount: float = steer * deg_to_rad(turn_rate_degrees) * steer_scale * delta
 	rotate_y(-steer_amount)

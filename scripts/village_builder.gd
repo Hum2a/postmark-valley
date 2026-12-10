@@ -90,6 +90,15 @@ func _ground(village: Node3D) -> void:
 	body.position = Vector3(0, -0.5, 0)
 	body.add_child(shape)
 	village.add_child(body)
+	# The grass stops at 65m. Without a kerb, riding past it drops you out of
+	# the world and you never land. A low wall turns that into a bump.
+	var edge := 62.0
+	var wall_h := 1.6
+	var curb := Color(0.42, 0.36, 0.28)
+	_box(village, Vector3(126.0, wall_h, 1.2), Vector3(0, wall_h * 0.5, edge), curb, true)
+	_box(village, Vector3(126.0, wall_h, 1.2), Vector3(0, wall_h * 0.5, -edge), curb, true)
+	_box(village, Vector3(1.2, wall_h, 126.0), Vector3(edge, wall_h * 0.5, 0), curb, true)
+	_box(village, Vector3(1.2, wall_h, 126.0), Vector3(-edge, wall_h * 0.5, 0), curb, true)
 
 func _paths(village: Node3D) -> void:
 	# Dirt paths: post office -> green -> cottages, and the low riverside path.
