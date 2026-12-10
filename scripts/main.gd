@@ -5,6 +5,7 @@ extends Node3D
 
 const SAVE_PATH: String = "user://savegame.json"
 const INTERACT_RANGE: float = 3.5
+const BIKE_SCENE: PackedScene = preload("res://scenes/player_bike.tscn")
 
 var season_manager: SeasonManager
 var delivery_manager: DeliveryManager
@@ -21,6 +22,13 @@ var _message_timer: float = 0.0
 var _autotest: bool = false
 var _autotest_step: int = 0
 var _autotest_wait: int = 0
+var _autotest_failed: bool = false
+var _feel_state: int = 0
+var _feel_frame: int = 0
+var _feel_yaw: float = 0.0
+var _feel_max_y: float = 0.0
+var _feel_min_y: float = 0.0
+var _feel_climbed: bool = false
 
 func _ready() -> void:
 	_setup_input()
@@ -38,9 +46,10 @@ func _ready() -> void:
 	add_child(builder)
 	village = builder.build(self)
 
-	bike = BikeController.new()
+	# Scene, not .new(), so the exported feel numbers show in the Inspector.
+	bike = BIKE_SCENE.instantiate() as BikeController
 	bike.name = "PlayerBike"
-	bike.position = Vector3(0, 0.2, -10)
+	bike.position = Vector3(0, 0.3, -10)
 	bike.rotation.y = PI  # face the village green
 	add_child(bike)
 
@@ -272,6 +281,15 @@ func load_game() -> bool:
 # trust unlock, save/load. Prints AUTOTEST PASS / AUTOTEST FAIL and quits.
 
 func _autotest_tick() -> void:
+	# quit() doesn't stop the function immediately. Never keep going after a fail,
+	# or a later check could still print AUTOTEST PASS.
+	if _autotest_failed:
+		return
+	# Riding checks run after the loop above. They need every frame, not the
+	# 5-frame step used by the teleport checks.
+	if _autotest_step >= 8:
+		_autotest_feel()
+		return
 	_autotest_wait += 1
 	if _autotest_wait < 5:
 		return
@@ -312,19 +330,121 @@ func _autotest_tick() -> void:
 			_autotest_check(delivery_manager.trust == 3, "load restores trust (1 per delivery x3)")
 			_autotest_check(season_manager.current_season == SeasonManager.Season.WINTER, "load restores winter")
 		7:
-			print("AUTOTEST PASS — vertical slice loop verified")
-			get_tree().quit(0)
+			# Loop checks passed. Riding checks come next — don't quit yet.
+			_autotest_step = 8
+			_feel_state = 0
 			return
 	_autotest_step += 1
+
+# Riding feel: top speed, camera, ground, steering, walls, the hill.
+# Summer, because the save/load check above leaves the game in winter,
+# and winter makes the hill icy. These checks are about the bike itself.
+func _autotest_feel() -> void:
+	match _feel_state:
+		0:
+			season_manager.set_season(SeasonManager.Season.SUMMER)
+			_release_ride_actions()
+			_teleport_bike(Vector3(40, 0.4, 40))
+			bike.rotation = Vector3.ZERO
+			bike.snap_camera_behind()
+			_feel_frame = Engine.get_physics_frames()
+			_feel_state = 1
+		1:
+			if bike.is_on_floor():
+				_release_ride_actions()
+				bike.speed = 0.0
+				bike.velocity = Vector3.ZERO
+				Input.action_press("pedal_forward")
+				_feel_frame = Engine.get_physics_frames()
+				_feel_state = 2
+			elif _phys_elapsed(_feel_frame) > 2.0:
+				_autotest_check(false, "bike lands on the ground after spawn")
+		2:
+			var elapsed := _phys_elapsed(_feel_frame)
+			if bike.speed >= bike.max_speed * 0.9:
+				_autotest_check(elapsed <= 3.5, "bike reaches near top speed within 3.5s (took %.2fs)" % elapsed)
+				_autotest_check(bike.camera_is_behind(0.7), "camera stays behind the bike while riding straight")
+				var y: float = bike.global_position.y
+				_autotest_check(bike.is_on_floor() and y > -0.25 and y < 2.5, "bike stays on the ground while riding (y=%.2f)" % y)
+				_feel_yaw = bike.rotation.y
+				Input.action_press("steer_right")
+				_feel_frame = Engine.get_physics_frames()
+				_feel_state = 3
+			elif elapsed > 3.5:
+				_autotest_check(false, "bike reaches near top speed within 3.5s (only %.1f m/s)" % bike.speed)
+		3:
+			if _phys_elapsed(_feel_frame) >= 1.0:
+				var dyaw := absf(wrapf(bike.rotation.y - _feel_yaw, -PI, PI))
+				_autotest_check(rad_to_deg(dyaw) > 40.0, "steering turns the bike at speed (%.0f degrees in 1s)" % rad_to_deg(dyaw))
+				_autotest_check(bike.camera_is_behind(0.45), "camera stays behind the bike through a turn")
+				Input.action_release("steer_right")
+				Input.action_release("pedal_forward")
+				_feel_state = 4
+		4:
+			_release_ride_actions()
+			_teleport_bike(Vector3(0, 0.5, -12))
+			bike.rotation = Vector3.ZERO  # face -Z, into the post office
+			bike.speed = 0.0
+			bike.velocity = Vector3.ZERO
+			bike.snap_camera_behind()
+			Input.action_press("pedal_forward")
+			_feel_frame = Engine.get_physics_frames()
+			_feel_state = 5
+		5:
+			if _phys_elapsed(_feel_frame) >= 2.0:
+				var p := bike.global_position
+				# The office front is at z=-14.5. Inside the building is further north.
+				var stopped_outside := p.z > -14.7 and p.y > -0.25
+				_autotest_check(stopped_outside, "bike stops at the post office instead of passing through (pos %s)" % p)
+				Input.action_release("pedal_forward")
+				_feel_state = 6
+		6:
+			_release_ride_actions()
+			_teleport_bike(Vector3(-18, 0.5, -16))
+			bike.rotation = Vector3.ZERO  # face -Z, up the south face of the hill
+			bike.speed = 0.0
+			bike.velocity = Vector3.ZERO
+			bike.snap_camera_behind()
+			Input.action_press("pedal_forward")
+			_feel_max_y = bike.global_position.y
+			_feel_min_y = bike.global_position.y
+			_feel_climbed = false
+			_feel_frame = Engine.get_physics_frames()
+			_feel_state = 7
+		7:
+			_feel_max_y = maxf(_feel_max_y, bike.global_position.y)
+			_feel_min_y = minf(_feel_min_y, bike.global_position.y)
+			if bike.is_on_floor() and bike.global_position.y > 1.5:
+				_feel_climbed = true
+			if _phys_elapsed(_feel_frame) >= 4.0:
+				_autotest_check(_feel_climbed, "bike can ride up the hill (max y %.2f)" % _feel_max_y)
+				_autotest_check(_feel_min_y > -1.0, "bike does not fall through the hill (min y %.2f)" % _feel_min_y)
+				_release_ride_actions()
+				if not _autotest_failed:
+					print("AUTOTEST PASS — vertical slice loop verified")
+					get_tree().quit(0)
+				_feel_state = 8
+
+func _phys_elapsed(start_frame: int) -> float:
+	return float(Engine.get_physics_frames() - start_frame) / float(Engine.physics_ticks_per_second)
+
+func _release_ride_actions() -> void:
+	Input.action_release("pedal_forward")
+	Input.action_release("pedal_back")
+	Input.action_release("steer_left")
+	Input.action_release("steer_right")
+	Input.action_release("brake")
 
 func _autotest_check(ok: bool, what: String) -> void:
 	if ok:
 		print("AUTOTEST OK: ", what)
 	else:
 		print("AUTOTEST FAIL: ", what)
+		_autotest_failed = true
 		get_tree().quit(1)
 
 func _teleport_bike(pos: Vector3) -> void:
 	bike.global_position = pos + Vector3(0, 0.3, 0)
 	bike.velocity = Vector3.ZERO
 	bike.speed = 0.0
+	bike.snap_camera_behind()
