@@ -1,8 +1,0 @@
-# Godot
-.godot/
-builds/
-*.import
-# Saves (local only)
-# user://savegame.json lives outside the repo
-# OS
-.DS_Store
