@@ -50,24 +50,59 @@ bike has a headlamp. The round never fails — finish whenever, then start
 the next day from the summary screen. Progress autosaves at each summary;
 trust and the garden gate persist across days.
 
-## Run it
+## Build it yourself
 
-Requires **Godot 4.7.2 stable, Standard build** (not .NET) with export
-templates matching 4.7.2 exactly. Download from
-https://godotengine.org/download — no installer, just unzip and run.
+Everything needed is in this repo. You need two things installed first —
+both free, neither has an installer:
+
+1. **Git** — https://git-scm.com/downloads
+2. **Godot 4.7.2 stable, Standard build** (not .NET) —
+   https://godotengine.org/download/archive/4.7.2-stable/
+   Download the zip for your system, unzip it, and the program inside
+   *is* Godot. The build scripts below find it automatically if it's on
+   your PATH as `godot`, in this repo folder, or in your Downloads folder;
+   otherwise they tell you how to point at it.
+
+To make the playable builds you also need Godot's **export templates**
+(matching 4.7.2 exactly). One-time setup: open the project in Godot,
+then **Editor menu → Manage Export Templates → Download and Install**.
+(Playing and testing don't need the templates — only building does.)
+
+### Windows (PowerShell)
+
+```powershell
+git clone https://github.com/Hum2a/postmark-valley.git
+cd postmark-valley
+.\build.ps1
+```
+
+That runs the 50-check autotest, then builds
+`builds\windows\postmark-valley.exe` (double-click to play) and
+`builds\linux\postmark-valley.x86_64`. If PowerShell refuses to run the
+script, double-click `build.bat` instead — same thing.
+`.\build.ps1 test` runs only the autotest; `.\build.ps1 windows` builds
+only the Windows game.
+
+### Linux / macOS (terminal)
+
+```sh
+git clone https://github.com/Hum2a/postmark-valley.git
+cd postmark-valley
+./build.sh
+```
+
+Same result: autotest, then `builds/windows/postmark-valley.exe` and
+`builds/linux/postmark-valley.x86_64`. `./build.sh test` runs only the
+autotest; `./build.sh linux` builds only the Linux game.
+
+### Play or edit without building
+
+With Godot on your PATH as `godot`, from the repo folder:
 
 ```sh
 godot --path .            # play the game
 godot --path . --editor   # open the project in the editor
-```
-
-Headless check of the whole game (title → pickup → deliveries → summary →
-next day → dialogue/pause/respawn → seasons → save/load → riding feel →
-bridge crossing):
-
-```sh
-godot --headless --path . -- --autotest
-# prints AUTOTEST PASS and exits 0. That run is 50 checks.
+godot --headless --path . -- --autotest   # 50 checks, prints AUTOTEST PASS
 ```
 
 Screenshots of the real game (needs a display or Xvfb):
@@ -77,23 +112,24 @@ xvfb-run godot --path . --resolution 1280x720 \
   res://tools/screenshot_harness.tscn -- --shots=/tmp/postmark-shots
 ```
 
+### Building by hand (what the scripts do)
+
+Windows and Linux presets are committed in `export_presets.cfg`
+(single-file builds, game data embedded). The output folders must exist
+first — Godot won't create them:
+
+```sh
+mkdir -p builds/windows builds/linux
+godot --headless --path . --export-release "Windows Desktop" builds/windows/postmark-valley.exe
+godot --headless --path . --export-release "Linux" builds/linux/postmark-valley.x86_64
+```
+
 ## Tweak how the bike feels
 
 No code required. Open the project in Godot, double-click
 `scenes/player_bike.tscn`, click the **PlayerBike** node, and adjust the
 riding numbers in the Inspector (top speed, pedalling, brakes, steering,
 lean, camera). Top speed is in metres per second — **14 is about 50 km/h**.
-
-## Export
-
-Windows and Linux presets are committed in `export_presets.cfg` (single-file
-builds, game data embedded). With the 4.7.2 export templates installed
-(Editor → Manage Export Templates):
-
-```sh
-godot --headless --export-release "Windows Desktop" builds/windows/postmark-valley.exe
-godot --headless --export-release "Linux" builds/linux/postmark-valley.x86_64
-```
 
 Godot games ship on Steam as a native Windows export uploaded via SteamPipe.
 No Steam fee has been paid and no store page exists — do not pay the $100
@@ -103,6 +139,7 @@ Steam Direct fee until the game has had a proper human playtest.
 
 ```
 project.godot
+build.sh / build.ps1       # one-command autotest + build (build.bat on Windows)
 export_presets.cfg         # Windows + Linux, single-file builds
 icon.svg
 scenes/main.tscn           # root scene (the village is built in code)
