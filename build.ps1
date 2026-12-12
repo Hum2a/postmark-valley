@@ -5,6 +5,7 @@
 #   .\build.ps1 test       run the autotest only
 #   .\build.ps1 windows    build only builds\windows\postmark-valley.exe
 #   .\build.ps1 linux      build only builds\linux\postmark-valley.x86_64
+#   .\build.ps1 web        build only builds\web\ (playable in a browser)
 #
 # If PowerShell refuses to run the script, use build.bat instead, or run:
 #   powershell -ExecutionPolicy Bypass -File .\build.ps1
@@ -119,10 +120,15 @@ switch ($Want) {
                 Build-One "Linux" "builds\linux\postmark-valley.x86_64" }
     "windows" { Build-One "Windows Desktop" "builds\windows\postmark-valley.exe" }
     "linux"   { Build-One "Linux" "builds\linux\postmark-valley.x86_64" }
-    default   { Die "Unknown option '$Want'. Use: .\build.ps1 [all|test|windows|linux]" }
+    "web"     { Build-One "Web" "builds\web\index.html"
+                Remove-Item "builds\web\*.import" -ErrorAction SilentlyContinue
+                Write-Host "Play it locally:  python -m http.server -d builds/web 8000"
+                Write-Host "then open http://localhost:8000 in a browser." }
+    default   { Die "Unknown option '$Want'. Use: .\build.ps1 [all|test|windows|linux|web]" }
 }
 
 Write-Host ""
 Write-Host "Done. The builds are in the builds\ folder:"
 Write-Host "  Windows: builds\windows\postmark-valley.exe  (double-click to play)"
 Write-Host "  Linux:   builds\linux\postmark-valley.x86_64"
+Write-Host "  Web:     .\build.ps1 web  ->  builds\web\index.html (serve the folder)" 

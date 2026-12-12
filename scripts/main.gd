@@ -716,7 +716,7 @@ func _build_title() -> void:
 	_continue_button = _make_button(box, "Continue", func() -> void: continue_game())
 	_continue_button.visible = FileAccess.file_exists(SAVE_PATH)
 	var controls := _make_label(box,
-		"W/S or ↑/↓ ride  •  A/D or ←/→ steer  •  Space brake\nE interact  •  B bell  •  R back to post office  •  Esc pause  •  M mute",
+		"W/S or arrow keys ride  •  A/D steer  •  Space brake\nE interact  •  B bell  •  R back to post office  •  Esc pause  •  M mute",
 		16, Color(0.45, 0.4, 0.35))
 	controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title_panel.visible = true

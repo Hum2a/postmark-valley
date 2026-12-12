@@ -124,6 +124,53 @@ godot --headless --path . --export-release "Windows Desktop" builds/windows/post
 godot --headless --path . --export-release "Linux" builds/linux/postmark-valley.x86_64
 ```
 
+## Play in a browser (web build)
+
+The same game compiles to a web version (WebAssembly) that runs in a
+browser tab — no download. Build it with:
+
+```sh
+./build.sh web            # Linux / macOS
+.\build.ps1 web           # Windows
+```
+
+That produces `builds/web/` (an `index.html` plus the engine files).
+Serve the folder with any static file server and open it:
+
+```sh
+python3 -m http.server -d builds/web 8000
+# then open http://localhost:8000
+```
+
+Notes for hosting it (e.g. Cloudflare Workers Static Assets / Pages):
+
+- **Single-threaded build.** The Web preset has thread support off, so it
+  needs **no special headers** — no COOP/COEP cross-origin isolation.
+  Any plain static host works. The trade-off is some performance versus
+  a threaded build; on a desktop browser it runs fine.
+- **File sizes** (Godot 4.7.2 release export): `index.wasm` is
+  39,514,754 bytes (37.7 MiB) raw, 10,084,297 bytes gzipped,
+  7,095,787 bytes brotli-compressed. Everything else is tiny
+  (`index.js` 280 KB, `index.pck` 105 KB, HTML/worklets/icons < 50 KB
+  combined). Total folder ≈ 39.9 MB raw, ≈ 10.3 MB gzipped.
+- **Cloudflare per-file limit:** Workers Static Assets and Pages cap a
+  single file at 25 MiB, and the raw `index.wasm` is 37.7 MiB — it will
+  not upload as-is. Workarounds, in order of preference:
+  1. Serve the wasm pre-compressed: store `index.wasm` brotli/gzip
+     compressed (7.1/10.1 MB, under the limit) and have the host send it
+     with `Content-Encoding: br` (or `gzip`) and
+     `Content-Type: application/wasm`. Browsers decompress transparently.
+  2. Put `index.wasm` in Cloudflare R2 (no 25 MiB cap, free egress) and
+     serve/redirect that one file from there; the rest stays in Static
+     Assets.
+  3. Host the whole folder somewhere without the cap (e.g. itch.io,
+     GitHub Pages).
+- **Saves** work in the browser: `user://` maps to IndexedDB, so
+  progress persists per browser/origin. Clearing site data clears saves.
+- **Controls are keyboard-only** for now — no touch controls yet, so
+  phones can load it but not really play it. Desktop browser recommended.
+- Audio starts after the first click/keypress (browser autoplay rules).
+
 ## Tweak how the bike feels
 
 No code required. Open the project in Godot, double-click
@@ -140,7 +187,7 @@ Steam Direct fee until the game has had a proper human playtest.
 ```
 project.godot
 build.sh / build.ps1       # one-command autotest + build (build.bat on Windows)
-export_presets.cfg         # Windows + Linux, single-file builds
+export_presets.cfg         # Windows + Linux single-file, Web (browser)
 icon.svg
 scenes/main.tscn           # root scene (the village is built in code)
 scenes/player_bike.tscn    # the bike. Feel numbers live on this node.

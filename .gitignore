@@ -1,6 +1,7 @@
 # Godot
 .godot/
-builds/
+builds/*
+!builds/.godotignore
 # Note: *.import files ARE committed on purpose (Godot needs them).
 # Saves (local only)
 # user://savegame.json lives outside the repo
