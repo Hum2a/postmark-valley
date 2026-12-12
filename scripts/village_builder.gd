@@ -14,6 +14,12 @@ var _snow_caps: Array = []
 var _flowers: Array = []
 var _lamp_lights: Array = []
 var _clouds: Array = []
+var _canopies: Array = []
+var _sheep_anim: Array = []
+var _flutter: Array = []
+var _chimneys: Array = []
+var _birds: Array = []
+var _noise_texture: ImageTexture
 
 
 func build(parent: Node3D) -> Dictionary:
@@ -31,16 +37,38 @@ func build(parent: Node3D) -> Dictionary:
 	_garden_gate(village)
 	_people(village)
 	_nature(village)
+	_details(village)
+	_atmosphere(village)
 	_clouds_make(village)
 	refs["foliage_materials"] = _foliage_mats
 	refs["snow_caps"] = _snow_caps
 	refs["flowers"] = _flowers
 	refs["lamp_lights"] = _lamp_lights
 	refs["clouds"] = _clouds
+	refs["canopies"] = _canopies
+	refs["sheep"] = _sheep_anim
+	refs["flutter"] = _flutter
+	refs["birds"] = _birds
 	return refs
 
 
 # --- small building blocks ---------------------------------------------------
+
+func _get_noise_texture() -> ImageTexture:
+	if _noise_texture:
+		return _noise_texture
+	var image := Image.create(128, 128, false, Image.FORMAT_RGB8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261212
+	for y in 128:
+		for x in 128:
+			var grain := 0.94 + rng.randf() * 0.09
+			var weave := 0.985 + 0.015 * sin(float(x + y) * 0.55)
+			var v := clampf(grain * weave, 0.9, 1.0)
+			image.set_pixel(x, y, Color(v, v, v))
+	_noise_texture = ImageTexture.create_from_image(image)
+	return _noise_texture
+
 
 func _mat(colour: Color, alpha: float = 1.0, emission: float = 0.0) -> StandardMaterial3D:
 	var key := "%s|%s|%s" % [colour.to_html(), alpha, emission]
@@ -48,7 +76,11 @@ func _mat(colour: Color, alpha: float = 1.0, emission: float = 0.0) -> StandardM
 		return _mats[key]
 	var m := StandardMaterial3D.new()
 	m.albedo_color = Color(colour.r, colour.g, colour.b, alpha)
-	m.roughness = 0.92
+	m.albedo_texture = _get_noise_texture()
+	m.uv1_scale = Vector3(2.2, 2.2, 2.2)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	m.roughness = 0.88
+	m.metallic = 0.015
 	if alpha < 1.0:
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	if emission > 0.0:
@@ -151,6 +183,9 @@ func _label(parent: Node3D, text: String, pos: Vector3, height_m: float = 0.45,
 	label.text = text
 	label.position = pos
 	label.font_size = 128
+	label.width = 2400.0
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	label.pixel_size = height_m / 128.0
 	label.modulate = colour
 	label.outline_size = 10
@@ -190,6 +225,18 @@ func _roof(parent: Node3D, width: float, depth: float, height: float,
 	mi.position = Vector3(0, base_y, 0)
 	mi.material_override = _mat(colour)
 	parent.add_child(mi)
+	# Ridge roll and shingle rows catch the light instead of one flat slope.
+	var ridge := _cyl(parent, 0.11, depth + 0.12, Vector3(0, base_y + height + 0.02, 0), colour.darkened(0.16))
+	ridge.rotation.x = PI / 2.0
+	var slope := atan2(height, w)
+	var slope_length := sqrt(w * w + height * height)
+	for side in [-1.0, 1.0]:
+		for row in 5:
+			var t := (float(row) + 0.55) / 5.5
+			var strip := _box(parent, Vector3(slope_length / 5.2, 0.045, depth + 0.04),
+				Vector3(side * w * (1.0 - t), base_y + height * t + 0.035, 0),
+				colour.darkened(0.05 + float(row % 2) * 0.045))
+			strip.rotation.z = -side * slope
 	# Snow cap: a slightly larger, thinner prism shown only in winter.
 	var cap := MeshInstance3D.new()
 	cap.mesh = mi.mesh
@@ -217,6 +264,11 @@ func _building(parent: Node3D, pos: Vector3, size: Vector3, wall: Color,
 		Color(0.66, 0.42, 0.36), true)
 	_box(b, Vector3(0.95, 0.22, 0.95), Vector3(size.x * 0.28, size.y + size.y * 0.42 + 0.85, 0),
 		Color(0.5, 0.46, 0.42))
+	_chimneys.append(pos + Vector3(size.x * 0.28, size.y + size.y * 0.42 + 0.98, 0))
+	for cx in [-size.x / 2.0, size.x / 2.0]:
+		for cz in [-size.z / 2.0, size.z / 2.0]:
+			_box(b, Vector3(0.18, size.y, 0.18), Vector3(cx, size.y / 2.0, cz),
+				Color(0.96, 0.94, 0.88))
 	var front_z := door_side * (size.z / 2.0)
 	# Door, step and a little porch roof.
 	_box(b, Vector3(1.15, 2.25, 0.14), Vector3(0, 1.12, front_z + door_side * 0.06), door_colour)
@@ -234,6 +286,10 @@ func _building(parent: Node3D, pos: Vector3, size: Vector3, wall: Color,
 		glass.material_override = win_mat
 		_box(b, Vector3(0.08, 1.05, 0.14), Vector3(sx * size.x * 0.3, size.y * 0.55,
 			front_z + door_side * 0.06), Color(0.96, 0.95, 0.9))
+		for shutter_side in [-0.72, 0.72]:
+			_box(b, Vector3(0.3, 1.18, 0.07),
+				Vector3(sx * size.x * 0.3 + shutter_side, size.y * 0.55,
+				front_z + door_side * 0.08), door_colour.lightened(0.08))
 		# Flower box under each front window.
 		_box(b, Vector3(1.1, 0.28, 0.35), Vector3(sx * size.x * 0.3, size.y * 0.55 - 0.78,
 			front_z + door_side * 0.22), Color(0.5, 0.36, 0.24))
@@ -256,7 +312,7 @@ func _building(parent: Node3D, pos: Vector3, size: Vector3, wall: Color,
 	var sign_width := maxf(2.6, float(sign_text.length()) * 0.31)
 	_box(b, Vector3(sign_width, 0.62, 0.1), Vector3(0, size.y - 0.45, front_z + door_side * 0.12),
 		Color(0.32, 0.24, 0.18))
-	_label(b, sign_text, Vector3(0, size.y - 0.45, front_z + door_side * 0.3), 0.36)
+	_label(b, sign_text, Vector3(0, size.y - 0.45, front_z + door_side * 0.85), 0.36)
 	return b
 
 
@@ -276,9 +332,14 @@ func _marker(parent: Node3D, pos: Vector3, colour: Color) -> Node3D:
 	var group := Node3D.new()
 	group.position = pos
 	parent.add_child(group)
-	_box(group, Vector3(0.72, 0.55, 0.72), Vector3(0, 1.5, 0), Color(0.78, 0.6, 0.38))
-	_box(group, Vector3(0.76, 0.14, 0.2), Vector3(0, 1.5, 0), Color(0.62, 0.45, 0.28))
-	_box(group, Vector3(0.2, 0.14, 0.76), Vector3(0, 1.52, 0), Color(0.62, 0.45, 0.28))
+	var parcel := Node3D.new()
+	parcel.name = "Parcel"
+	parcel.position = Vector3(0, 1.5, 0)
+	group.add_child(parcel)
+	_box(parcel, Vector3(0.72, 0.55, 0.72), Vector3.ZERO, Color(0.78, 0.6, 0.38))
+	_box(parcel, Vector3(0.76, 0.14, 0.2), Vector3.ZERO, Color(0.62, 0.45, 0.28))
+	_box(parcel, Vector3(0.2, 0.14, 0.76), Vector3(0, 0.02, 0), Color(0.62, 0.45, 0.28))
+	group.set_meta("parcel", parcel)
 	var beacon_mat := StandardMaterial3D.new()
 	beacon_mat.albedo_color = Color(colour.r, colour.g, colour.b, 0.10)
 	beacon_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -295,6 +356,8 @@ func _marker(parent: Node3D, pos: Vector3, colour: Color) -> Node3D:
 	beacon.material_override = beacon_mat
 	beacon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	group.add_child(beacon)
+	group.set_meta("beacon", beacon)
+	group.set_meta("beacon_material", beacon_mat)
 	group.set_meta("base_y", pos.y)
 	return group
 
@@ -308,6 +371,9 @@ func _ground(village: Node3D) -> void:
 	ground.mesh = plane
 	var ground_mat := StandardMaterial3D.new()
 	ground_mat.albedo_color = Color(0.42, 0.64, 0.34)
+	ground_mat.albedo_texture = _get_noise_texture()
+	ground_mat.uv1_scale = Vector3(34.0, 34.0, 34.0)
+	ground_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	ground_mat.roughness = 1.0
 	ground.material_override = ground_mat
 	refs["ground_material"] = ground_mat
@@ -356,6 +422,9 @@ func _foliage_material(base: Color) -> StandardMaterial3D:
 func _paths(village: Node3D) -> void:
 	var path_mat := StandardMaterial3D.new()
 	path_mat.albedo_color = Color(0.76, 0.64, 0.45)
+	path_mat.albedo_texture = _get_noise_texture()
+	path_mat.uv1_scale = Vector3(7.0, 7.0, 7.0)
+	path_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	path_mat.roughness = 1.0
 	refs["path_material"] = path_mat
 	var segments: Array = [
@@ -528,10 +597,19 @@ func _sheep(parent: Node3D, pos: Vector3) -> void:
 	parent.add_child(s)
 	_sphere(s, 0.55, Vector3(0, 0.72, 0), Color(0.95, 0.93, 0.88), 0.85)
 	_sphere(s, 0.42, Vector3(0.25, 0.95, 0.15), Color(0.97, 0.95, 0.9), 0.8)
-	_sphere(s, 0.24, Vector3(0, 0.78, -0.62), Color(0.3, 0.27, 0.26), 0.9)
+	var head := Node3D.new()
+	head.name = "Head"
+	head.position = Vector3(0, 0.82, -0.48)
+	s.add_child(head)
+	_sphere(head, 0.24, Vector3(0, -0.04, -0.16), Color(0.3, 0.27, 0.26), 0.9)
+	for sx in [-0.24, 0.24]:
+		var ear := _sphere(head, 0.11, Vector3(sx, 0.08, -0.08), Color(0.36, 0.32, 0.3), 0.55)
+		ear.scale.x = 1.5
 	for lx in [-0.28, 0.28]:
 		for lz in [-0.32, 0.32]:
 			_cyl(s, 0.06, 0.5, Vector3(lx, 0.25, lz), Color(0.3, 0.27, 0.26))
+	_sheep_anim.append({"node": s, "head": head, "home": pos,
+		"phase": randf() * TAU, "base_yaw": s.rotation.y})
 
 
 func _fence_run(parent: Node3D, from: Vector3, to: Vector3) -> void:
@@ -596,19 +674,49 @@ func _hill(village: Node3D) -> void:
 	var flag := _box(village, Vector3(1.5, 0.85, 0.06), Vector3(-14.2, top_y + 2.95, -47),
 		Color(0.78, 0.2, 0.2))
 	flag.rotation.y = deg_to_rad(12.0)
+	flag.set_meta("base_rotation", flag.rotation)
+	flag.set_meta("phase", 0.7)
+	_flutter.append(flag)
 	_label(village, "Summit — best view in the valley", Vector3(-18, top_y + 2.4, -44), 0.42)
 	_tree(village, Vector3(-24.5, top_y, -50), 1.15, Color(0.3, 0.55, 0.32))
 	refs["hill_centre"] = Vector3(-18, 0, -30)
 	refs["hill_radius"] = 14.0
 
 
+func _water_material() -> ShaderMaterial:
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode blend_mix, depth_prepass_alpha, specular_schlick_ggx;
+uniform vec4 base_color : source_color = vec4(0.28, 0.55, 0.82, 0.92);
+uniform vec4 sparkle_color : source_color = vec4(0.82, 0.94, 1.0, 1.0);
+uniform float frozen = 0.0;
+void vertex() {
+	float wave = sin(VERTEX.x * 1.7 + TIME * 1.35) + cos(VERTEX.z * 1.35 - TIME * 1.1);
+	VERTEX.y += wave * 0.018 * (1.0 - frozen);
+}
+void fragment() {
+	vec2 flow = UV * vec2(7.0, 22.0);
+	float ripple = sin(flow.x * 6.2831 + TIME * 1.7) * sin(flow.y * 3.1415 - TIME * 1.25);
+	float sparkle = smoothstep(0.72, 0.98, ripple) * (1.0 - frozen);
+	vec3 colour = mix(base_color.rgb, sparkle_color.rgb, sparkle * 0.38);
+	ALBEDO = colour;
+	ALPHA = base_color.a;
+	ROUGHNESS = mix(0.16, 0.42, frozen);
+	SPECULAR = mix(0.72, 0.38, frozen);
+	NORMAL_MAP = vec3(0.5 + ripple * 0.035 * (1.0 - frozen), 0.5, 1.0);
+}
+"""
+	var m := ShaderMaterial.new()
+	m.shader = shader
+	m.set_shader_parameter("base_color", Color(0.28, 0.55, 0.82, 0.92))
+	m.set_shader_parameter("frozen", 0.0)
+	return m
+
+
 func _river_and_pond(village: Node3D) -> void:
 	# River along the west side, with sandy banks and a wooden bridge.
-	var river_mat := StandardMaterial3D.new()
-	river_mat.albedo_color = Color(0.28, 0.55, 0.82, 0.92)
-	river_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	river_mat.roughness = 0.25
-	river_mat.metallic = 0.1
+	var river_mat := _water_material()
 	refs["river_material"] = river_mat
 	var river := _box(village, Vector3(6.5, 0.12, 92), Vector3(-32, 0.06, -4), Color(0.28, 0.55, 0.82))
 	river.material_override = river_mat
@@ -675,6 +783,16 @@ func _river_and_pond(village: Node3D) -> void:
 		_sphere(village, 0.16, pos + Vector3(0.2, 0.14, 0), Color(0.95, 0.65, 0.75))
 	_label(village, "Mill Pond", Vector3(24, 2.3, -24), 0.45)
 	var ice := _cyl(village, 7.0, 0.2, Vector3(24, 0.16, -24), Color(0.86, 0.93, 0.98))
+	var ice_mat := StandardMaterial3D.new()
+	ice_mat.albedo_color = Color(0.86, 0.93, 0.98)
+	ice_mat.albedo_texture = _get_noise_texture()
+	ice_mat.uv1_scale = Vector3(5.0, 5.0, 5.0)
+	ice_mat.roughness = 0.28
+	ice_mat.metallic = 0.08
+	ice_mat.emission_enabled = true
+	ice_mat.emission = Color(0.65, 0.82, 0.95)
+	ice_mat.emission_energy_multiplier = 0.08
+	ice.material_override = ice_mat
 	ice.visible = false
 	refs["ice"] = ice
 	refs["pond_blocker"] = _collide_cylinder(village, 7.1, 2.5, Vector3(24, 1.0, -24))
@@ -718,30 +836,39 @@ func _person(parent: Node3D, pos: Vector3, outfit: Color, hair: Color,
 	var p := Node3D.new()
 	p.position = pos
 	parent.add_child(p)
-	# Legs, body, arms, head — simple but readable at riding distance.
 	for sx in [-0.14, 0.14]:
 		_cyl(p, 0.09, 0.62, Vector3(sx, 0.31, 0), Color(0.32, 0.3, 0.38))
 		_box(p, Vector3(0.16, 0.09, 0.3), Vector3(sx, 0.045, -0.05), Color(0.25, 0.2, 0.18))
 	var body := _cyl(p, 0.3, 0.78, Vector3(0, 1.0, 0), outfit)
+	body.name = "Body"
 	body.scale.z = 0.78
-	for sx in [-0.38, 0.38]:
-		var arm := _cyl(p, 0.08, 0.62, Vector3(sx, 1.02, 0), outfit)
-		arm.rotation.z = sx * 0.55
-		_sphere(p, 0.09, Vector3(sx * 1.28, 0.74, 0), skin)
-	_sphere(p, 0.27, Vector3(0, 1.66, 0), skin)
-	# Eyes so facing reads.
+	# Shoulder pivots make breathing and waving read as animation, not sliding.
+	for side in [-1.0, 1.0]:
+		var shoulder := Node3D.new()
+		shoulder.name = "ArmL" if side < 0.0 else "ArmR"
+		shoulder.position = Vector3(side * 0.34, 1.3, 0)
+		shoulder.rotation.z = side * 0.18
+		p.add_child(shoulder)
+		_cyl(shoulder, 0.08, 0.62, Vector3(side * 0.06, -0.3, 0), outfit)
+		_sphere(shoulder, 0.09, Vector3(side * 0.11, -0.62, 0), skin)
+	var head := Node3D.new()
+	head.name = "Head"
+	head.position = Vector3(0, 1.66, 0)
+	p.add_child(head)
+	_sphere(head, 0.27, Vector3.ZERO, skin)
 	for sx in [-0.1, 0.1]:
-		_sphere(p, 0.035, Vector3(sx, 1.7, -0.24), Color(0.15, 0.12, 0.1))
+		_sphere(head, 0.035, Vector3(sx, 0.04, -0.24), Color(0.15, 0.12, 0.1))
+	_sphere(head, 0.045, Vector3(0, -0.08, -0.26), skin.darkened(0.08))
 	match hat:
 		"bun":
-			_sphere(p, 0.29, Vector3(0, 1.78, 0.05), hair, 0.72)
-			_sphere(p, 0.15, Vector3(0, 1.95, 0.14), hair)
+			_sphere(head, 0.29, Vector3(0, 0.12, 0.05), hair, 0.72)
+			_sphere(head, 0.15, Vector3(0, 0.29, 0.14), hair)
 		"flatcap":
-			var cap := _cyl(p, 0.3, 0.11, Vector3(0, 1.88, 0), hair)
+			var cap := _cyl(head, 0.3, 0.11, Vector3(0, 0.22, 0), hair)
 			cap.scale.z = 0.9
-			_box(p, Vector3(0.34, 0.05, 0.3), Vector3(0, 1.84, -0.32), hair)
+			_box(head, Vector3(0.34, 0.05, 0.3), Vector3(0, 0.18, -0.32), hair)
 		"scarf":
-			_sphere(p, 0.3, Vector3(0, 1.8, 0.04), hair, 0.78)
+			_sphere(head, 0.3, Vector3(0, 0.14, 0.04), hair, 0.78)
 			var scarf := _cyl(p, 0.24, 0.2, Vector3(0, 1.42, 0), Color(0.92, 0.62, 0.25))
 			scarf.scale.z = 0.85
 	return p
@@ -761,8 +888,10 @@ func _people(village: Node3D) -> void:
 		var node := _person(village, entry[2], entry[3], entry[4], entry[5], entry[6])
 		node.name = entry[1]
 		_label(node, entry[1], Vector3(0, 2.35, 0), 0.4)
-		_collide_cylinder(village, 0.42, 1.8, entry[2] + Vector3(0, 0.9, 0))
-		npcs[entry[0]] = {"node": node, "position": entry[2], "name": entry[1]}
+		var body := _collide_cylinder(village, 0.42, 1.8, entry[2] + Vector3(0, 0.9, 0))
+		npcs[entry[0]] = {"node": node, "body": body, "position": entry[2],
+			"home": entry[2], "name": entry[1], "phase": randf() * TAU,
+			"wave_timer": 0.0}
 	refs["npcs"] = npcs
 	refs["npc_position"] = Vector3(-4, 0, 2)
 
@@ -777,10 +906,15 @@ func _tree(parent: Node3D, pos: Vector3, scale_factor: float, foliage: Color) ->
 	_tube(t, Vector3(0, 1.6, 0), Vector3(0.7, 2.5, 0.2), 0.1, Color(0.48, 0.36, 0.26))
 	_tube(t, Vector3(0, 1.8, 0), Vector3(-0.65, 2.7, -0.15), 0.09, Color(0.48, 0.36, 0.26))
 	var mat := _foliage_material(foliage)
-	for blob in [[0.0, 3.3, 0.0, 1.55], [0.95, 2.7, 0.3, 1.05], [-0.9, 2.85, -0.25, 1.1],
-			[0.15, 4.15, -0.1, 1.1]]:
-		var s := _sphere(t, blob[3], Vector3(blob[0], blob[1], blob[2]), foliage, 0.88)
+	var canopy := Node3D.new()
+	canopy.name = "Canopy"
+	canopy.position = Vector3(0, 2.25, 0)
+	t.add_child(canopy)
+	for blob in [[0.0, 1.05, 0.0, 1.55], [0.95, 0.45, 0.3, 1.05], [-0.9, 0.6, -0.25, 1.1],
+			[0.15, 1.9, -0.1, 1.1]]:
+		var s := _sphere(canopy, blob[3], Vector3(blob[0], blob[1], blob[2]), foliage, 0.88)
 		s.material_override = mat
+	_canopies.append({"node": canopy, "phase": randf() * TAU, "strength": scale_factor})
 	_collide_cylinder(parent, 0.34 * scale_factor, 2.2, pos + Vector3(0, 1.1, 0))
 
 
@@ -791,10 +925,15 @@ func _pine(parent: Node3D, pos: Vector3, scale_factor: float) -> void:
 	parent.add_child(t)
 	_cyl(t, 0.18, 1.2, Vector3(0, 0.6, 0), Color(0.42, 0.32, 0.24))
 	var mat := _foliage_material(Color(0.22, 0.46, 0.3))
+	var canopy := Node3D.new()
+	canopy.name = "Canopy"
+	canopy.position = Vector3(0, 1.05, 0)
+	t.add_child(canopy)
 	for i in 3:
-		var cone := _cone(t, 1.5 - float(i) * 0.38, 1.9, Vector3(0, 1.7 + float(i) * 1.05, 0),
-			Color(0.22, 0.46, 0.3))
+		var cone := _cone(canopy, 1.5 - float(i) * 0.38, 1.9,
+			Vector3(0, 0.65 + float(i) * 1.05, 0), Color(0.22, 0.46, 0.3))
 		cone.material_override = mat
+	_canopies.append({"node": canopy, "phase": randf() * TAU, "strength": scale_factor * 0.55})
 	_collide_cylinder(parent, 0.3 * scale_factor, 2.0, pos + Vector3(0, 1.0, 0))
 
 
@@ -830,6 +969,7 @@ func _nature(village: Node3D) -> void:
 		var bush := _sphere(village, rng.randf_range(0.5, 0.95), pos + Vector3(0, 0.42, 0),
 			greens[i % greens.size()], 0.72)
 		bush.material_override = _foliage_material(greens[i % greens.size()])
+		_canopies.append({"node": bush, "phase": randf() * TAU, "strength": 0.35})
 	for i in 16:
 		var pos := Vector3(rng.randf_range(-54.0, 54.0), 0, rng.randf_range(-54.0, 54.0))
 		_sphere(village, rng.randf_range(0.35, 0.8), pos + Vector3(0, 0.22, 0),
@@ -851,6 +991,9 @@ func _clouds_make(village: Node3D) -> void:
 		var cloud := Node3D.new()
 		cloud.position = Vector3(rng.randf_range(-70.0, 70.0), rng.randf_range(30.0, 42.0),
 			rng.randf_range(-70.0, 70.0))
+		cloud.set_meta("base_y", cloud.position.y)
+		cloud.set_meta("phase", rng.randf() * TAU)
+		cloud.set_meta("speed", rng.randf_range(0.32, 0.72))
 		village.add_child(cloud)
 		for j in 4:
 			var puff := _sphere(cloud, rng.randf_range(2.2, 4.2),
@@ -858,3 +1001,289 @@ func _clouds_make(village: Node3D) -> void:
 				Color(1, 1, 1), 0.52, 0.92)
 			puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_clouds.append(cloud)
+
+
+# --- extra detail & atmosphere -------------------------------------------------
+
+func _details(village: Node3D) -> void:
+	_instanced_planting(village)
+	# Bunting over the green: two sagging strings of coloured pennants.
+	_bunting(village, Vector3(-6.5, 3.4, -3.5), Vector3(6.5, 3.4, 7.5))
+	_bunting(village, Vector3(-6.5, 3.4, 7.5), Vector3(6.5, 3.4, -3.5))
+	# Laundry lines behind cottages and the shop.
+	_laundry(village, Vector3(-24.5, 2.5, 13.5), Vector3(-17.5, 2.5, 13.5))
+	_laundry(village, Vector3(15.0, 2.5, 15.5), Vector3(21.5, 2.5, 15.5))
+	_laundry(village, Vector3(-17.5, 2.5, -9.5), Vector3(-11.0, 2.5, -9.5))
+	# Little red post boxes by the homes, so the round reads at a glance.
+	for pos in [Vector3(-16.8, 0, 5.8), Vector3(21.4, 0, 7.8), Vector3(11.4, 0, 21.8),
+			Vector3(39.4, 0, 11.8), Vector3(39.4, 0, -36.2)]:
+		_cyl(village, 0.3, 1.05, pos + Vector3(0, 0.52, 0), Color(0.78, 0.16, 0.14))
+		_sphere(village, 0.3, pos + Vector3(0, 1.05, 0), Color(0.78, 0.16, 0.14), 0.55)
+		_box(village, Vector3(0.4, 0.07, 0.08), pos + Vector3(0, 0.86, -0.28), Color(0.2, 0.16, 0.14))
+		_collide_cylinder(village, 0.34, 1.1, pos + Vector3(0, 0.55, 0))
+	# Stone abutments where Brook Bridge meets the banks.
+	for x in [-37.8, -26.2]:
+		_box(village, Vector3(1.5, 1.0, 5.2), Vector3(x, 0.35, 18), Color(0.58, 0.57, 0.54), true)
+		_box(village, Vector3(1.7, 0.28, 5.5), Vector3(x, 0.92, 18), Color(0.66, 0.64, 0.6))
+
+
+func _instanced_planting(village: Node3D) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 31415
+	# Grass tufts: one MultiMesh, hundreds of instances, gentle shader sway.
+	var grass_mesh := CylinderMesh.new()
+	grass_mesh.top_radius = 0.012
+	grass_mesh.bottom_radius = 0.1
+	grass_mesh.height = 0.48
+	grass_mesh.radial_segments = 5
+	var grass_shader := Shader.new()
+	grass_shader.code = """
+shader_type spatial;
+render_mode diffuse_lambert, specular_disabled;
+void vertex() {
+	vec3 world = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+	float bend = smoothstep(0.0, 0.48, VERTEX.y);
+	VERTEX.x += sin(TIME * 1.7 + world.x * 0.55 + world.z * 0.4) * 0.045 * bend;
+	VERTEX.z += cos(TIME * 1.25 + world.z * 0.5) * 0.025 * bend;
+}
+void fragment() {
+	ALBEDO = COLOR.rgb;
+	ROUGHNESS = 0.95;
+}
+"""
+	var grass_mat := ShaderMaterial.new()
+	grass_mat.shader = grass_shader
+	grass_mesh.material = grass_mat
+	var grass := MultiMesh.new()
+	grass.transform_format = MultiMesh.TRANSFORM_3D
+	grass.use_colors = true
+	grass.mesh = grass_mesh
+	var grass_transforms: Array[Transform3D] = []
+	var grass_colours: Array[Color] = []
+	var attempts := 0
+	while grass_transforms.size() < 850 and attempts < 5000:
+		attempts += 1
+		var pos := Vector3(rng.randf_range(-57.0, 57.0), 0.22, rng.randf_range(-57.0, 57.0))
+		if _planting_blocked(pos):
+			continue
+		var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(
+			Vector3.ONE * rng.randf_range(0.75, 1.45))
+		grass_transforms.append(Transform3D(basis, pos))
+		grass_colours.append(Color(0.38, 0.66, 0.32).lerp(
+			Color(0.62, 0.8, 0.38), rng.randf()))
+	grass.instance_count = grass_transforms.size()
+	for i in grass_transforms.size():
+		grass.set_instance_transform(i, grass_transforms[i])
+		grass.set_instance_color(i, grass_colours[i])
+	var grass_node := MultiMeshInstance3D.new()
+	grass_node.name = "GrassTufts"
+	grass_node.multimesh = grass
+	grass_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	village.add_child(grass_node)
+	refs["grass"] = grass_node
+	# Flower heads as one instanced mesh; hidden in winter with the rest.
+	var flower_mesh := SphereMesh.new()
+	flower_mesh.radius = 0.13
+	flower_mesh.height = 0.26
+	flower_mesh.radial_segments = 8
+	flower_mesh.rings = 5
+	var flower_mat := StandardMaterial3D.new()
+	flower_mat.vertex_color_use_as_albedo = true
+	flower_mat.roughness = 0.75
+	flower_mesh.material = flower_mat
+	var flowers := MultiMesh.new()
+	flowers.transform_format = MultiMesh.TRANSFORM_3D
+	flowers.use_colors = true
+	flowers.mesh = flower_mesh
+	var flower_transforms: Array[Transform3D] = []
+	var flower_colours: Array[Color] = []
+	var palette: Array[Color] = [Color(0.94, 0.5, 0.58), Color(0.98, 0.82, 0.36),
+		Color(0.94, 0.94, 0.98), Color(0.76, 0.62, 0.94), Color(0.96, 0.62, 0.36)]
+	attempts = 0
+	while flower_transforms.size() < 240 and attempts < 2500:
+		attempts += 1
+		var pos := Vector3(rng.randf_range(-54.0, 54.0), 0.28, rng.randf_range(-54.0, 54.0))
+		if _planting_blocked(pos):
+			continue
+		flower_transforms.append(Transform3D(
+			Basis().scaled(Vector3.ONE * rng.randf_range(0.75, 1.3)), pos))
+		flower_colours.append(palette[rng.randi() % palette.size()])
+	flowers.instance_count = flower_transforms.size()
+	for i in flower_transforms.size():
+		flowers.set_instance_transform(i, flower_transforms[i])
+		flowers.set_instance_color(i, flower_colours[i])
+	var flower_node := MultiMeshInstance3D.new()
+	flower_node.name = "InstancedFlowers"
+	flower_node.multimesh = flowers
+	flower_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	village.add_child(flower_node)
+	_flowers.append(flower_node)
+	# Pale stepping stones soften the edges of the busiest paths.
+	var stone_mesh := SphereMesh.new()
+	stone_mesh.radius = 0.24
+	stone_mesh.height = 0.48
+	stone_mesh.radial_segments = 9
+	stone_mesh.rings = 5
+	var stone_mat := StandardMaterial3D.new()
+	stone_mat.albedo_color = Color(0.72, 0.7, 0.66)
+	stone_mat.albedo_texture = _get_noise_texture()
+	stone_mat.roughness = 0.95
+	stone_mesh.material = stone_mat
+	var stones := MultiMesh.new()
+	stones.transform_format = MultiMesh.TRANSFORM_3D
+	stones.mesh = stone_mesh
+	var stone_transforms: Array[Transform3D] = []
+	for i in 72:
+		var along := -20.0 + float(i) * 0.72
+		for side in [-1.95, 1.95]:
+			if (i + (1 if side > 0.0 else 0)) % 2 == 0:
+				stone_transforms.append(Transform3D(
+					Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(1.0, 0.32, 0.78)),
+					Vector3(side + rng.randf_range(-0.12, 0.12), 0.07, along)))
+	for i in 58:
+		var along_x := -24.0 + float(i) * 1.05
+		for side in [-1.95, 1.95]:
+			if (i + (1 if side > 0.0 else 0)) % 2 == 0:
+				stone_transforms.append(Transform3D(
+					Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(0.78, 0.32, 1.0)),
+					Vector3(along_x, 0.07, 10.0 + side + rng.randf_range(-0.12, 0.12))))
+	stones.instance_count = stone_transforms.size()
+	for i in stone_transforms.size():
+		stones.set_instance_transform(i, stone_transforms[i])
+	var stone_node := MultiMeshInstance3D.new()
+	stone_node.name = "PathStones"
+	stone_node.multimesh = stones
+	stone_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	village.add_child(stone_node)
+
+
+func _planting_blocked(pos: Vector3) -> bool:
+	if absf(pos.x) < 2.4 and pos.z > -22.0 and pos.z < 30.0:
+		return true
+	if absf(pos.z - 10.0) < 2.4 and pos.x > -30.0 and pos.x < 38.0:
+		return true
+	if absf(pos.x + 32.0) < 4.6:
+		return true
+	if pos.distance_to(Vector3(24, 0, -24)) < 8.4:
+		return true
+	if absf(pos.x - 36.0) < 2.4 and pos.z > -38.0 and pos.z < 22.0:
+		return true
+	return false
+
+
+func _bunting(parent: Node3D, from: Vector3, to: Vector3) -> void:
+	var colours: Array[Color] = [Color(0.86, 0.32, 0.3), Color(0.96, 0.78, 0.32),
+		Color(0.36, 0.62, 0.86), Color(0.94, 0.92, 0.86), Color(0.48, 0.72, 0.42)]
+	var previous := from
+	for i in range(1, 13):
+		var t := float(i) / 12.0
+		var point := from.lerp(to, t)
+		point.y -= sin(t * PI) * 0.55
+		_tube(parent, previous, point, 0.018, Color(0.36, 0.3, 0.26))
+		if i < 12:
+			var flag := _box(parent, Vector3(0.27, 0.37, 0.035), point + Vector3(0, -0.24, 0),
+				colours[i % colours.size()])
+			flag.rotation.y = atan2(to.x - from.x, to.z - from.z)
+			flag.set_meta("base_rotation", flag.rotation)
+			flag.set_meta("phase", float(i) * 0.63)
+			_flutter.append(flag)
+		previous = point
+
+
+func _laundry(parent: Node3D, from: Vector3, to: Vector3) -> void:
+	for point in [from, to]:
+		_cyl(parent, 0.055, 2.5, Vector3(point.x, 1.25, point.z), Color(0.52, 0.42, 0.32))
+	_tube(parent, from, to, 0.016, Color(0.9, 0.9, 0.88))
+	var colours: Array[Color] = [Color(0.94, 0.94, 0.96), Color(0.55, 0.72, 0.9),
+		Color(0.92, 0.58, 0.52), Color(0.62, 0.82, 0.62)]
+	for i in 4:
+		var t := 0.16 + float(i) * 0.22
+		var pos := from.lerp(to, t) + Vector3(0, -0.42, 0)
+		var cloth := _box(parent, Vector3(0.72, 0.82, 0.035), pos, colours[i])
+		cloth.rotation.y = atan2(to.x - from.x, to.z - from.z) + PI / 2.0
+		cloth.set_meta("base_rotation", cloth.rotation)
+		cloth.set_meta("phase", float(i) * 0.9 + from.x * 0.1)
+		_flutter.append(cloth)
+
+
+func _particle_mesh(radius: float, colour: Color, emission: float = 0.0) -> SphereMesh:
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius * 2.0
+	mesh.radial_segments = 8
+	mesh.rings = 5
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = colour
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	if emission > 0.0:
+		mat.emission_enabled = true
+		mat.emission = colour
+		mat.emission_energy_multiplier = emission
+	mesh.material = mat
+	return mesh
+
+
+func _particles(parent: Node3D, pos: Vector3, amount: int, lifetime: float,
+		mesh: Mesh, direction: Vector3, spread: float, velocity: float,
+		gravity: Vector3, box_extents: Vector3) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.position = pos
+	p.amount = amount
+	p.lifetime = lifetime
+	p.preprocess = lifetime
+	p.mesh = mesh
+	p.direction = direction
+	p.spread = spread
+	p.initial_velocity_min = velocity * 0.65
+	p.initial_velocity_max = velocity
+	p.gravity = gravity
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = box_extents
+	p.scale_amount_min = 0.75
+	p.scale_amount_max = 1.35
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(p)
+	return p
+
+
+func _atmosphere(village: Node3D) -> void:
+	# Chimney smoke: slow, soft, and cheap enough for the web build.
+	var smoke_mesh := _particle_mesh(0.16, Color(0.96, 0.96, 0.98, 0.18))
+	for pos in _chimneys:
+		_particles(village, pos, 10, 4.8, smoke_mesh, Vector3(0.22, 1, 0.08), 13.0,
+			0.72, Vector3(0.08, 0.12, 0), Vector3(0.12, 0.05, 0.12))
+	# One seasonal drift system at a time; Main toggles by season.
+	var seasonal: Dictionary = {}
+	seasonal["petals"] = _particles(village, Vector3(0, 7.5, 2), 90, 7.0,
+		_particle_mesh(0.05, Color(0.98, 0.78, 0.86, 0.78)), Vector3(0.35, -1, 0.12),
+		38.0, 0.55, Vector3(0.08, -0.22, 0), Vector3(24, 1.5, 24))
+	seasonal["leaves"] = _particles(village, Vector3(0, 7.5, 2), 95, 7.5,
+		_particle_mesh(0.06, Color(0.9, 0.52, 0.2, 0.85)), Vector3(0.5, -1, 0.18),
+		42.0, 0.62, Vector3(0.12, -0.28, 0), Vector3(26, 1.5, 26))
+	seasonal["snow"] = _particles(village, Vector3(0, 10.0, 0), 240, 8.0,
+		_particle_mesh(0.065, Color(1, 1, 1, 0.95)), Vector3(0.12, -1, 0.04),
+		18.0, 0.85, Vector3(0.02, -0.35, 0), Vector3(34, 2.0, 34))
+	seasonal["motes"] = _particles(village, Vector3(0, 2.2, 2), 55, 6.0,
+		_particle_mesh(0.045, Color(1.0, 0.9, 0.58, 0.65), 0.7), Vector3(0.4, 0.15, 0.2),
+		70.0, 0.32, Vector3.ZERO, Vector3(20, 1.6, 20))
+	refs["seasonal_particles"] = seasonal
+	var fireflies := _particles(village, Vector3(8, 1.5, -4), 52, 5.5,
+		_particle_mesh(0.055, Color(0.82, 1.0, 0.45, 0.95), 2.4),
+		Vector3(0.5, 0.2, 0.3), 80.0, 0.42, Vector3.ZERO, Vector3(26, 1.2, 26))
+	fireflies.visible = false
+	refs["fireflies"] = fireflies
+	# A small circling flock, animated by Main.
+	for i in 6:
+		var bird := Node3D.new()
+		bird.name = "Bird%d" % i
+		village.add_child(bird)
+		_sphere(bird, 0.16, Vector3.ZERO, Color(0.22, 0.25, 0.32), 0.72)
+		var wings: Array = []
+		for side in [-1.0, 1.0]:
+			var wing := _box(bird, Vector3(0.72, 0.035, 0.24), Vector3(side * 0.42, 0.04, 0),
+				Color(0.28, 0.32, 0.4))
+			wing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			wings.append(wing)
+		_birds.append({"node": bird, "wings": wings, "phase": float(i) * 0.72,
+			"radius": 27.0 + float(i % 3) * 4.0, "height": 25.0 + float(i) * 0.8})
