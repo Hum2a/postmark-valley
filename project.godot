@@ -10,12 +10,14 @@ config/name="Postmark Valley"
 config/description="Cosy low-poly 3D village postman game for Steam: delivery rounds on a bike, seasons change the routes."
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
+config/icon="res://icon.svg"
 
 [display]
 
 window/size/viewport_width=1280
 window/size/viewport_height=720
 window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
 
 [rendering]
 
