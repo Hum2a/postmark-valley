@@ -91,3 +91,36 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           wranglerVersion: 4.173.1
           command: deploy
+
+      - name: Smoke-check the live site
+        run: |
+          set -uo pipefail
+          SITE="https://postmark.humza.website"
+          # A fresh deploy can take a few seconds to reach every edge, so retry.
+          for attempt in 1 2 3 4 5 6; do
+            fail=0
+            check() {
+              local path="$1"; shift
+              local headers code
+              headers="$(curl -sS -o /dev/null -D - -H 'Accept-Encoding: br' --max-time 60 "${SITE}${path}" | tr -d '\r')" || { echo "FAIL ${path}: request failed"; fail=1; return; }
+              code="$(printf '%s\n' "$headers" | awk 'toupper($1) ~ /^HTTP/ {print $2; exit}')"
+              if [ "$code" != "200" ]; then echo "FAIL ${path}: HTTP ${code:-none}"; fail=1; return; fi
+              for want in "$@"; do
+                if ! printf '%s\n' "$headers" | grep -qi "^${want}$"; then
+                  echo "FAIL ${path}: missing header '${want}'"; fail=1; return
+                fi
+              done
+              echo "OK   ${path}: HTTP 200${*:+ (with $*)}"
+            }
+            check "/"
+            check "/index.wasm" "content-encoding:[[:space:]]*br" "content-type:[[:space:]]*application/wasm"
+            check "/index.pck"
+            if [ "$fail" -eq 0 ]; then
+              echo "Smoke check passed: ${SITE} is serving the game."
+              exit 0
+            fi
+            echo "Attempt ${attempt} failed; retrying in 10s..."
+            sleep 10
+          done
+          echo "Smoke check FAILED: ${SITE} is not serving as expected."
+          exit 1

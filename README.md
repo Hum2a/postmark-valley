@@ -236,6 +236,24 @@ Godot games ship on Steam as a native Windows export uploaded via SteamPipe.
 No Steam fee has been paid and no store page exists — do not pay the $100
 Steam Direct fee until the game has had a proper human playtest.
 
+### Deploying (for agents)
+
+Full notes are in AGENTS.md.
+
+- **When to deploy:** after your changes are merged to main and the autotest
+  passes (./build.sh test).
+- **Command:** ./deploy/deploy.sh (needs the GitHub CLI gh, logged in).
+  It starts the Deploy workflow on main, waits for it, prints the run URL and
+  result, and exits non-zero if it failed.
+- **Success looks like:** "Result: success" and "Deploy succeeded", exit code 0.
+  The workflow finishes with a smoke check of the live site, so a green run
+  means https://postmark.humza.website is actually serving.
+- **Game code never needs touching for deploys.** CI builds the web export
+  from main itself.
+- The Deploy workflow, deploy/, wrangler.toml and the repository secrets
+  belong to Mudkip. Don't edit them; if a deploy fails for an infrastructure
+  reason, flag it to Mudkip with the run URL.
+
 ## Project layout
 
 ```
@@ -243,7 +261,8 @@ project.godot
 build.sh / build.ps1       # one-command autotest + build (build.bat on Windows)
 export_presets.cfg         # Windows + Linux single-file, Web (browser)
 wrangler.toml              # Cloudflare hosting settings (web build)
-deploy/                    # web hosting helpers: Worker + wasm compressor
+deploy/                    # web hosting helpers: Worker, wasm compressor, deploy.sh
+AGENTS.md                  # notes for agents, including how to deploy
 .github/workflows/deploy-cloudflare.yml  # Deploy button (Actions tab)
 icon.svg
 scenes/main.tscn           # root scene (the village is built in code)
