@@ -6,6 +6,7 @@
 #   ./build.sh test       run the autotest only
 #   ./build.sh windows    build only builds/windows/postmark-valley.exe
 #   ./build.sh linux      build only builds/linux/postmark-valley.x86_64
+#   ./build.sh web        build only builds/web/ (playable in a browser)
 #
 # Needs Godot 4.7.2 stable, Standard build (not .NET), with the matching
 # 4.7.2 export templates installed. If Godot isn't on your PATH, point
@@ -110,10 +111,15 @@ case "$WANT" in
            build_one "Linux" "builds/linux/postmark-valley.x86_64" ;;
   windows) build_one "Windows Desktop" "builds/windows/postmark-valley.exe" ;;
   linux)   build_one "Linux" "builds/linux/postmark-valley.x86_64" ;;
-  *) die "Unknown option '$WANT'. Use: ./build.sh [all|test|windows|linux]" ;;
+  web)     build_one "Web" "builds/web/index.html"
+           rm -f builds/web/*.import  # Godot import sidecars, not for hosting
+           say "Play it locally:  python3 -m http.server -d builds/web 8000"
+           say "then open http://localhost:8000 in a browser." ;;
+  *) die "Unknown option '$WANT'. Use: ./build.sh [all|test|windows|linux|web]" ;;
 esac
 
 say ""
 say "Done. The builds are in the builds/ folder:"
 say "  Windows: builds/windows/postmark-valley.exe  (double-click to play)"
 say "  Linux:   builds/linux/postmark-valley.x86_64 (run it from a terminal)"
+say "  Web:     ./build.sh web  ->  builds/web/index.html (serve the folder)" 
