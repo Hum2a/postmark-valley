@@ -1,0 +1,23 @@
+# Wrangler config for the Postmark Valley web build.
+# The Godot web export (builds/web/) is served as static assets. A tiny Worker
+# (deploy/worker.js) runs only for /index.wasm, to serve the brotli copy.
+# Do not set account_id. The deploy passes CLOUDFLARE_ACCOUNT_ID.
+# Preview URLs stay off. workers.dev stays off; the custom domain is the host.
+name = "postmark-valley"
+main = "deploy/worker.js"
+compatibility_date = "2026-12-11"
+workers_dev = false
+preview_urls = false
+
+[assets]
+directory = "./builds/web"
+binding = "ASSETS"
+not_found_handling = "none"
+# Only /index.wasm goes through the Worker; every other file is served directly.
+run_worker_first = ["/index.wasm"]
+
+# Custom domain on the humza.website zone. Pattern is the hostname only.
+[[routes]]
+pattern = "postmark.humza.website"
+zone_name = "humza.website"
+custom_domain = true

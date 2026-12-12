@@ -171,6 +171,54 @@ Notes for hosting it (e.g. Cloudflare Workers Static Assets / Pages):
   phones can load it but not really play it. Desktop browser recommended.
 - Audio starts after the first click/keypress (browser autoplay rules).
 
+## Put it online (Cloudflare)
+
+The web build is hosted at **https://postmark.humza.website**. Nothing goes
+live by itself: pushing code to GitHub does **not** publish the game. You
+publish it on purpose with one button.
+
+**To publish the latest `main`:**
+
+1. Open the repo on GitHub and click the **Actions** tab.
+2. Pick **Deploy** in the list on the left.
+3. Click **Run workflow**, leave the branch as `main`, and click the green
+   **Run workflow** button.
+4. Wait for the green tick (about 5 minutes), then open the site.
+
+**What that workflow does** (`.github/workflows/deploy-cloudflare.yml`):
+
+1. Downloads Godot 4.7.2 (Standard) and its export templates from the
+   official Godot release on GitHub, and checks their SHA-512 checksums.
+2. Runs the autotest (`./build.sh test`). If it fails, nothing is published.
+3. Builds the web version (`./build.sh web` → `builds/web/`).
+4. Shrinks `index.wasm` (the game engine, about 38 MiB) into
+   `index.wasm.br` (about 7 MiB) with brotli compression, using
+   `deploy/compress-wasm.mjs`. Cloudflare won't store a single file bigger
+   than 25 MiB, so the raw file is left out of the upload.
+5. Uploads `builds/web/` to the Cloudflare Worker **postmark-valley** with
+   `wrangler deploy` (settings in `wrangler.toml`).
+
+**How the big file is served:** every file is served as a plain static file
+except `/index.wasm`. For that one, a tiny Worker (`deploy/worker.js`)
+sends the compressed `index.wasm.br` with `Content-Encoding: br` and
+`Content-Type: application/wasm`. The browser unpacks it automatically, so
+the game sees the normal file. No special COOP/COEP headers are needed
+because the web build is single-threaded.
+
+**One-time setup — repository secrets.** The workflow needs two secrets on
+this repo: GitHub → this repo → **Settings** → **Secrets and variables** →
+**Actions** → **New repository secret**:
+
+- `CLOUDFLARE_API_TOKEN` — a Cloudflare API token that can deploy Workers
+  and manage the `humza.website` zone.
+- `CLOUDFLARE_ACCOUNT_ID` — the Cloudflare account ID.
+
+Never paste these values into code, commits, issues or chat. If one is
+missing, the workflow stops before deploying and says which.
+
+There are no preview deployments: `workers.dev` and preview URLs are off,
+and the only address is the custom domain.
+
 ## Tweak how the bike feels
 
 No code required. Open the project in Godot, double-click
@@ -188,6 +236,9 @@ Steam Direct fee until the game has had a proper human playtest.
 project.godot
 build.sh / build.ps1       # one-command autotest + build (build.bat on Windows)
 export_presets.cfg         # Windows + Linux single-file, Web (browser)
+wrangler.toml              # Cloudflare hosting settings (web build)
+deploy/                    # web hosting helpers: Worker + wasm compressor
+.github/workflows/deploy-cloudflare.yml  # Deploy button (Actions tab)
 icon.svg
 scenes/main.tscn           # root scene (the village is built in code)
 scenes/player_bike.tscn    # the bike. Feel numbers live on this node.

@@ -1,0 +1,93 @@
+# Production deploy for the Postmark Valley web build.
+# Dispatch-only on purpose: a push trigger would publish other agents' work
+# as soon as it lands. Run this workflow from the Actions tab when the branch
+# is ready to ship.
+#
+# Builds the Godot 4.7.2 web export in CI and deploys it to the Worker
+# postmark-valley, which serves https://postmark.humza.website.
+
+name: Deploy
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  GODOT_VERSION: 4.7.2
+  GODOT_RELEASE_URL: https://github.com/godotengine/godot/releases/download/4.7.2-stable
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Godot 4.7.2 and the web export templates
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/godot"
+          cd "$RUNNER_TEMP/godot"
+          curl -fsSL --retry 3 -o SHA512-SUMS.txt "$GODOT_RELEASE_URL/SHA512-SUMS.txt"
+          for f in Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip Godot_v${GODOT_VERSION}-stable_export_templates.tpz; do
+            curl -fsSL --retry 3 -o "$f" "$GODOT_RELEASE_URL/$f"
+            grep -E "[[:space:]]$f\$" SHA512-SUMS.txt | sha512sum -c -
+          done
+          unzip -q Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
+          echo "GODOT=$RUNNER_TEMP/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64" >> "$GITHUB_ENV"
+          # Only the single-threaded web templates are needed.
+          T="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$T"
+          unzip -o -j -q Godot_v${GODOT_VERSION}-stable_export_templates.tpz \
+            templates/version.txt templates/web_nothreads_release.zip templates/web_nothreads_debug.zip -d "$T"
+          rm Godot_v${GODOT_VERSION}-stable_export_templates.tpz
+
+      - name: Autotest
+        run: ./build.sh test
+
+      - name: Build web export
+        run: |
+          set -euo pipefail
+          ./build.sh web
+          test -f builds/web/index.html
+          test -f builds/web/index.wasm
+
+      - name: Compress index.wasm (over the 25 MiB file limit raw)
+        run: node deploy/compress-wasm.mjs
+
+      - name: Check required secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
+            if [ -z "${!name}" ]; then
+              echo "Repository secret ${name} is missing."
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "Refusing to deploy until the required secrets are complete."
+            exit 1
+          fi
+
+      - name: Deploy Worker
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: 4.173.1
+          command: deploy
