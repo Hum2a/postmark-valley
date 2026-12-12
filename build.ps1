@@ -89,7 +89,7 @@ Write-Host "Importing project assets..."
 
 # --- Autotest ---------------------------------------------------------------
 if ($Want -eq "all" -or $Want -eq "test") {
-    Write-Host "Running the autotest (50 checks, about 20 seconds)..."
+    Write-Host "Running the autotest (55 checks, about 20 seconds)..."
     & $GodotBin --headless --path $Root -- --autotest
     if ($LASTEXITCODE -ne 0) {
         Die "The autotest FAILED - see the AUTOTEST lines above. Nothing was built."

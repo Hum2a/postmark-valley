@@ -26,7 +26,12 @@ var audio: Node
 var bike: CharacterBody3D
 var village: Dictionary = {}
 var sun: DirectionalLight3D
+var moon: DirectionalLight3D
 var environment: Environment
+var sky_material: ProceduralSkyMaterial
+var _lamp_amount: float = 0.0
+var _gate_velocity: float = 0.0
+var _panel_tweens: Dictionary = {}
 var state: int = GameState.TITLE
 
 var _hud: CanvasLayer
@@ -105,6 +110,42 @@ func _ready() -> void:
 		audio.start_music()
 
 
+func _show_panel(panel: Control, show: bool, animate: bool = true) -> void:
+	if panel == null:
+		return
+	if _panel_tweens.has(panel):
+		var old := _panel_tweens[panel] as Tween
+		if old and old.is_valid():
+			old.kill()
+	if show:
+		panel.visible = true
+		if animate and not _autotest:
+			panel.modulate = Color(1, 1, 1, 0)
+			panel.scale = Vector2(0.985, 0.985)
+			panel.pivot_offset = panel.size * 0.5
+			var tween := create_tween().set_parallel(true)
+			tween.tween_property(panel, "modulate:a", 1.0, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			tween.tween_property(panel, "scale", Vector2.ONE, 0.34).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			_panel_tweens[panel] = tween
+		else:
+			panel.modulate = Color.WHITE
+			panel.scale = Vector2.ONE
+	else:
+		if animate and panel.visible and not _autotest:
+			var tween := create_tween().set_parallel(true)
+			tween.tween_property(panel, "modulate:a", 0.0, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+			tween.tween_property(panel, "scale", Vector2(0.99, 0.99), 0.18)
+			tween.chain().tween_callback(func() -> void:
+				panel.visible = false
+				panel.modulate = Color.WHITE
+				panel.scale = Vector2.ONE)
+			_panel_tweens[panel] = tween
+		else:
+			panel.visible = false
+			panel.modulate = Color.WHITE
+			panel.scale = Vector2.ONE
+
+
 func _place_bike_at_spawn() -> void:
 	bike.global_position = Vector3(0, 0.4, -8.5)
 	bike.rotation = Vector3.ZERO  # face the post office and its parcels
@@ -179,9 +220,9 @@ func _input(event: InputEvent) -> void:
 func start_game() -> void:
 	# New round from wherever the state currently is (title screen entry).
 	state = GameState.PLAYING
-	_title_panel.visible = false
-	_pause_panel.visible = false
-	_summary_panel.visible = false
+	_show_panel(_title_panel, false)
+	_show_panel(_pause_panel, false, false)
+	_show_panel(_summary_panel, false)
 	bike.set("controls_enabled", true)
 	day_cycle.set("paused", false)
 	_round_started_at = _elapsed
@@ -219,7 +260,7 @@ func start_next_day() -> void:
 	delivery_manager.start_day(day_cycle.day)
 	_place_bike_at_spawn()
 	state = GameState.PLAYING
-	_summary_panel.visible = false
+	_show_panel(_summary_panel, false)
 	bike.set("controls_enabled", true)
 	day_cycle.set("paused", false)
 	_round_started_at = _elapsed
@@ -243,14 +284,14 @@ func restart_day() -> void:
 func _set_paused(paused: bool) -> void:
 	if paused and state == GameState.PLAYING:
 		state = GameState.PAUSED
-		_pause_panel.visible = true
+		_show_panel(_pause_panel, true)
 		bike.set("controls_enabled", false)
 		day_cycle.set("paused", true)
 		_sync_audio_controls()
 		audio.play("click")
 	elif not paused and state == GameState.PAUSED:
 		state = GameState.PLAYING
-		_pause_panel.visible = false
+		_show_panel(_pause_panel, false)
 		bike.set("controls_enabled", not _dialogue_open)
 		day_cycle.set("paused", false)
 		audio.play("click")
@@ -268,7 +309,7 @@ func _show_summary() -> void:
 		delivery_manager.total_delivered_ever,
 		", ".join(delivery_manager.targets_for_day(day_cycle.day + 1).map(
 			func(id: String) -> String: return delivery_manager.home_name(id)))]
-	_summary_panel.visible = true
+	_show_panel(_summary_panel, true)
 	audio.play("complete")
 	save_game()
 
@@ -362,14 +403,14 @@ func _open_dialogue(person_id: String) -> void:
 	_dialogue_open = true
 	_dialogue_name.text = dialogue.person_name(person_id)
 	_dialogue_text.text = dialogue.next_line(person_id, delivery_manager.garden_shortcut_open)
-	_dialogue_panel.visible = true
+	_show_panel(_dialogue_panel, true)
 	bike.set("controls_enabled", false)
 	audio.play("click")
 
 
 func _close_dialogue() -> void:
 	_dialogue_open = false
-	_dialogue_panel.visible = false
+	_show_panel(_dialogue_panel, false)
 	if state == GameState.PLAYING:
 		bike.set("controls_enabled", true)
 
@@ -399,7 +440,9 @@ func _on_bell() -> void:
 	# Villagers look up when the bell rings nearby.
 	for person_id in village["npcs"].keys():
 		var npc: Dictionary = village["npcs"][person_id]
-		if bike.global_position.distance_to(npc["position"]) < 9.0:
+		if bike.global_position.distance_to(npc["position"]) < 10.0:
+			npc["wave_timer"] = 2.2
+			village["npcs"][person_id] = npc
 			_toast("%s waves at you." % npc["name"])
 			break
 
@@ -423,18 +466,64 @@ func _setup_lighting() -> void:
 	sun = DirectionalLight3D.new()
 	sun.name = "Sun"
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 160.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_max_distance = 175.0
+	sun.directional_shadow_split_1 = 0.08
+	sun.directional_shadow_split_2 = 0.22
+	sun.directional_shadow_split_3 = 0.5
+	sun.directional_shadow_blend_splits = true
+	sun.shadow_blur = 1.35
+	sun.shadow_opacity = 0.82
+	sun.light_angular_distance = 1.4
 	add_child(sun)
+	moon = DirectionalLight3D.new()
+	moon.name = "Moon"
+	moon.rotation_degrees = Vector3(-48.0, 128.0, 0.0)
+	moon.light_color = Color(0.62, 0.72, 0.95)
+	moon.light_energy = 0.0
+	moon.shadow_enabled = false
+	add_child(moon)
 	var env_node := WorldEnvironment.new()
 	environment = Environment.new()
-	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = Color(0.62, 0.78, 0.92)
+	sky_material = ProceduralSkyMaterial.new()
+	sky_material.sky_top_color = Color(0.22, 0.48, 0.82)
+	sky_material.sky_horizon_color = Color(0.72, 0.84, 0.94)
+	sky_material.sky_curve = 0.12
+	sky_material.sky_energy_multiplier = 1.0
+	sky_material.ground_bottom_color = Color(0.24, 0.34, 0.24)
+	sky_material.ground_horizon_color = Color(0.68, 0.78, 0.82)
+	sky_material.ground_curve = 0.08
+	sky_material.sun_angle_max = 18.0
+	sky_material.sun_curve = 0.08
+	var sky := Sky.new()
+	sky.sky_material = sky_material
+	sky.process_mode = Sky.PROCESS_MODE_AUTOMATIC
+	environment.background_mode = Environment.BG_SKY
+	environment.sky = sky
+	environment.background_energy_multiplier = 1.0
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color(0.75, 0.8, 0.85)
-	environment.ambient_light_energy = 0.55
+	environment.ambient_light_color = Color(0.78, 0.84, 0.9)
+	environment.ambient_light_energy = 0.78
+	environment.ambient_light_sky_contribution = 0.35
+	environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	environment.fog_enabled = true
 	environment.fog_light_color = Color(0.75, 0.83, 0.92)
-	environment.fog_density = 0.0016
+	environment.fog_light_energy = 0.85
+	environment.fog_sun_scatter = 0.28
+	environment.fog_density = 0.00095
+	environment.fog_sky_affect = 0.42
+	environment.tonemap_mode = Environment.TONE_MAPPER_ACES
+	environment.tonemap_exposure = 1.14
+	environment.tonemap_white = 1.08
+	environment.glow_enabled = true
+	environment.glow_intensity = 0.32
+	environment.glow_strength = 0.72
+	environment.glow_bloom = 0.08
+	environment.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	environment.adjustment_enabled = true
+	environment.adjustment_brightness = 1.015
+	environment.adjustment_contrast = 1.035
+	environment.adjustment_saturation = 1.03
 	env_node.environment = environment
 	add_child(env_node)
 
@@ -471,51 +560,84 @@ func _apply_season() -> void:
 		(cap as Node3D).visible = season == SeasonManagerScript.Season.WINTER
 	for flower in village["flowers"]:
 		(flower as Node3D).visible = season != SeasonManagerScript.Season.WINTER
-	var ground_colours: Array = [Color(0.44, 0.66, 0.35), Color(0.4, 0.63, 0.32),
-		Color(0.58, 0.58, 0.32), Color(0.9, 0.92, 0.96)]
+	var ground_colours: Array = [Color(0.5, 0.72, 0.39), Color(0.46, 0.69, 0.36),
+		Color(0.64, 0.62, 0.36), Color(0.92, 0.94, 0.98)]
 	(village["ground_material"] as StandardMaterial3D).albedo_color = ground_colours[season]
-	var path_colours: Array = [Color(0.76, 0.64, 0.45), Color(0.78, 0.66, 0.46),
-		Color(0.72, 0.58, 0.4), Color(0.88, 0.89, 0.92)]
+	var path_colours: Array = [Color(0.82, 0.7, 0.5), Color(0.84, 0.72, 0.52),
+		Color(0.78, 0.64, 0.45), Color(0.9, 0.91, 0.94)]
 	(village["path_material"] as StandardMaterial3D).albedo_color = path_colours[season]
-	(village["river_material"] as StandardMaterial3D).albedo_color = \
-		Color(0.55, 0.72, 0.88, 0.95) if season == SeasonManagerScript.Season.WINTER \
-		else Color(0.28, 0.55, 0.82, 0.92)
+	var river_mat := village["river_material"] as ShaderMaterial
+	if river_mat:
+		river_mat.set_shader_parameter("base_color",
+			Color(0.55, 0.72, 0.88, 0.95) if season == SeasonManagerScript.Season.WINTER
+			else Color(0.28, 0.55, 0.82, 0.92))
+		river_mat.set_shader_parameter("frozen",
+			1.0 if season == SeasonManagerScript.Season.WINTER else 0.0)
+	if village.has("grass"):
+		(village["grass"] as Node3D).visible = season != SeasonManagerScript.Season.WINTER
+	if village.has("seasonal_particles"):
+		var particles: Dictionary = village["seasonal_particles"]
+		(particles["petals"] as Node3D).visible = season == SeasonManagerScript.Season.SPRING
+		(particles["leaves"] as Node3D).visible = season == SeasonManagerScript.Season.AUTUMN
+		(particles["snow"] as Node3D).visible = season == SeasonManagerScript.Season.WINTER
+		(particles["motes"] as Node3D).visible = season == SeasonManagerScript.Season.SUMMER
 
 
-func _update_sky_and_lamps() -> void:
+func _update_sky_and_lamps(delta: float = 1.0 / 60.0) -> void:
 	day_cycle.apply_to_sun(sun)
 	var daylight: float = clampf(sin(day_cycle.sun_angle()), 0.0, 1.0)
 	var hour: float = day_cycle.time_of_day
-	var dusk := clampf(1.0 - minf(absf(hour - 18.2), absf(hour - 6.2)) / 1.6, 0.0, 1.0)
-	var day_sky := Color(0.55, 0.75, 0.94)
-	var night_sky := Color(0.05, 0.08, 0.18)
-	var sky := night_sky.lerp(day_sky, daylight).lerp(Color(0.98, 0.62, 0.42), dusk * 0.55)
-	environment.background_color = sky
-	environment.fog_light_color = sky
-	environment.ambient_light_energy = lerpf(0.13, 0.55, daylight)
-	environment.ambient_light_color = Color(0.45, 0.52, 0.72).lerp(Color(0.78, 0.82, 0.86), daylight)
-	var lamps_on := daylight < 0.32
+	var dusk := clampf(1.0 - minf(absf(hour - 18.2), absf(hour - 6.2)) / 1.7, 0.0, 1.0)
+	var day_top := Color(0.3, 0.56, 0.9)
+	var night_top := Color(0.025, 0.045, 0.13)
+	var day_horizon := Color(0.72, 0.84, 0.94)
+	var night_horizon := Color(0.1, 0.14, 0.28)
+	var top := night_top.lerp(day_top, daylight).lerp(Color(0.42, 0.36, 0.62), dusk * 0.42)
+	var horizon := night_horizon.lerp(day_horizon, daylight).lerp(
+		Color(0.99, 0.6, 0.38), dusk * 0.68)
+	if sky_material:
+		sky_material.sky_top_color = top
+		sky_material.sky_horizon_color = horizon
+		sky_material.ground_horizon_color = horizon.lerp(Color(0.34, 0.46, 0.34), 0.35)
+		sky_material.sky_energy_multiplier = lerpf(0.42, 1.05, daylight)
+	environment.background_color = horizon
+	environment.fog_light_color = horizon
+	environment.fog_density = lerpf(0.0017, 0.00085, daylight) + dusk * 0.00025
+	environment.ambient_light_color = Color(0.42, 0.5, 0.72).lerp(Color(0.8, 0.86, 0.9), daylight)
+	environment.ambient_light_energy = lerpf(0.42, 0.82, daylight)
+	environment.tonemap_exposure = lerpf(1.0, 1.15, daylight) + dusk * 0.02
+	environment.glow_intensity = lerpf(0.55, 0.26, daylight)
+	if moon:
+		moon.light_energy = lerpf(0.34, 0.0, clampf(daylight * 2.2, 0.0, 1.0))
+	var lamp_target := clampf((0.38 - daylight) / 0.24, 0.0, 1.0)
+	_lamp_amount = lerpf(_lamp_amount, lamp_target,
+		1.0 - exp(-2.8 * clampf(delta, 0.0, 0.05)))
 	for light in village["lamp_lights"]:
-		(light as OmniLight3D).light_energy = 1.5 if lamps_on else 0.0
+		(light as OmniLight3D).light_energy = 1.55 * _lamp_amount
 	(village["lamp_globe_material"] as StandardMaterial3D).emission_energy_multiplier = \
-		2.2 if lamps_on else 0.15
+		lerpf(0.15, 2.5, _lamp_amount)
 	(village["window_material"] as StandardMaterial3D).emission_energy_multiplier = \
-		1.6 if lamps_on else 0.0
-	bike.call("set_headlamp", lamps_on and state == GameState.PLAYING)
+		1.75 * _lamp_amount
+	if village.has("fireflies"):
+		(village["fireflies"] as Node3D).visible = _lamp_amount > 0.45 and \
+			season_manager.current_season != SeasonManagerScript.Season.WINTER
+	bike.call("set_headlamp", _lamp_amount > 0.35 and state == GameState.PLAYING)
 
 
 # --- per-frame -------------------------------------------------------------------
 
 func _process(delta: float) -> void:
 	_elapsed += delta
-	_update_sky_and_lamps()
+	_update_sky_and_lamps(delta)
 	_update_bike_speed_multiplier()
 	_animate_world(delta)
 	_update_hud()
 	if _toast_timer > 0.0:
 		_toast_timer -= delta
+		_toast_label.modulate.a = clampf(minf((4.5 - _toast_timer) * 5.0, _toast_timer * 2.2), 0.0, 1.0)
 		if _toast_timer <= 0.0:
 			_toast_label.text = ""
+			_toast_label.modulate.a = 1.0
 	# Safety net: never leave the player falling or lost outside the hedge.
 	if bike.global_position.y < -3.0 or absf(bike.global_position.x) > 72.0 \
 			or absf(bike.global_position.z) > 72.0:
@@ -529,34 +651,154 @@ func _process(delta: float) -> void:
 
 
 func _animate_world(delta: float) -> void:
-	# Gate swings open once trust is earned.
+	delta = clampf(delta, 0.0, 0.05)
+	# Gate: a soft spring settle rather than a robotic constant-speed swing.
 	var target_angle := deg_to_rad(-105.0) if delivery_manager.garden_shortcut_open else 0.0
-	_gate_angle = lerpf(_gate_angle, target_angle, clampf(delta * 2.5, 0.0, 1.0))
+	var gate_accel := (target_angle - _gate_angle) * 26.0 - _gate_velocity * 7.4
+	_gate_velocity += gate_accel * delta
+	_gate_angle += _gate_velocity * delta
+	if absf(target_angle - _gate_angle) < 0.001 and absf(_gate_velocity) < 0.01:
+		_gate_angle = target_angle
+		_gate_velocity = 0.0
 	(village["garden_gate"] as Node3D).rotation.y = _gate_angle
-	# Markers bob; clouds drift; villagers idle and face you when close.
+	# Markers bob, turn and pulse; clouds drift and breathe.
 	var bob := sin(_elapsed * 2.4) * 0.18
+	var all_markers: Array = []
 	var markers: Dictionary = village["parcel_markers"]
 	for home_id in markers.keys():
-		var marker := markers[home_id] as Node3D
+		all_markers.append(markers[home_id])
+	all_markers.append(village["pickup_marker"])
+	for marker_value in all_markers:
+		var marker := marker_value as Node3D
 		if marker.visible:
 			marker.position.y = float(marker.get_meta("base_y", 0.0)) + bob
-	var pickup := village["pickup_marker"] as Node3D
-	if pickup.visible:
-		pickup.position.y = float(pickup.get_meta("base_y", 0.0)) + bob
+			var parcel := marker.get_meta("parcel") as Node3D
+			if parcel:
+				parcel.rotation.y = _elapsed * 0.85
+				parcel.rotation.z = sin(_elapsed * 2.1) * 0.06
+			var beacon := marker.get_meta("beacon") as Node3D
+			if beacon:
+				var pulse := 1.0 + sin(_elapsed * 2.8) * 0.08
+				beacon.scale = Vector3(pulse, 1.0, pulse)
 	for cloud in village["clouds"]:
 		var c := cloud as Node3D
-		c.position.x += delta * 0.55
-		if c.position.x > 95.0:
-			c.position.x = -95.0
+		c.position.x += delta * float(c.get_meta("speed", 0.55))
+		c.position.y = float(c.get_meta("base_y", c.position.y)) + \
+			sin(_elapsed * 0.16 + float(c.get_meta("phase", 0.0))) * 0.45
+		if c.position.x > 100.0:
+			c.position.x = -100.0
+	# Wind through canopies and bushes, each with its own phase.
+	if village.has("canopies"):
+		for entry in village["canopies"]:
+			var node := entry["node"] as Node3D
+			var phase := float(entry["phase"])
+			var strength := float(entry["strength"])
+			node.rotation.z = sin(_elapsed * 0.9 + phase) * 0.018 * strength
+			node.rotation.x = cos(_elapsed * 0.73 + phase * 1.3) * 0.012 * strength
+	if village.has("flutter"):
+		for item in village["flutter"]:
+			var node := item as Node3D
+			var base: Vector3 = node.get_meta("base_rotation", node.rotation)
+			var phase := float(node.get_meta("phase", 0.0))
+			node.rotation = base + Vector3(
+				sin(_elapsed * 3.1 + phase) * 0.07,
+				sin(_elapsed * 2.3 + phase * 1.7) * 0.1,
+				cos(_elapsed * 2.7 + phase) * 0.05)
+	if village.has("sheep"):
+		for entry in village["sheep"]:
+			var sheep := entry["node"] as Node3D
+			var head := entry["head"] as Node3D
+			var phase := float(entry["phase"])
+			var graze := smoothstep(0.15, 0.85, 0.5 + 0.5 * sin(_elapsed * 0.42 + phase))
+			if head:
+				head.rotation.x = lerpf(-0.08, 0.72, graze)
+			var wander := Vector3(sin(_elapsed * 0.11 + phase) * 0.55, 0,
+				cos(_elapsed * 0.09 + phase * 1.4) * 0.45)
+			sheep.position = (entry["home"] as Vector3) + wander
+			sheep.position.y = absf(sin(_elapsed * 2.2 + phase)) * 0.018
+			sheep.rotation.y = float(entry["base_yaw"]) + sin(_elapsed * 0.13 + phase) * 0.35
+	if village.has("birds"):
+		for entry in village["birds"]:
+			var bird := entry["node"] as Node3D
+			var phase := float(entry["phase"])
+			var angle := _elapsed * 0.075 + phase
+			var radius := float(entry["radius"])
+			bird.position = Vector3(cos(angle) * radius,
+				float(entry["height"]) + sin(_elapsed * 0.7 + phase) * 0.8,
+				sin(angle) * radius)
+			bird.rotation.y = -angle
+			bird.rotation.z = 0.18
+			var flap := sin(_elapsed * 7.0 + phase * 3.0) * 0.55
+			var wings: Array = entry["wings"]
+			if wings.size() == 2:
+				(wings[0] as Node3D).rotation.z = flap
+				(wings[1] as Node3D).rotation.z = -flap
+	# Villagers breathe, look at you, wave, and two take short strolls.
 	for person_id in village["npcs"].keys():
 		var npc: Dictionary = village["npcs"][person_id]
 		var node := npc["node"] as Node3D
-		node.position.y = absf(sin(_elapsed * 2.0 + float(person_id.hash() % 7))) * 0.045
+		var phase := float(npc.get("phase", 0.0))
+		var home: Vector3 = npc.get("home", npc["position"])
+		var patrol := Vector3.ZERO
+		var walking := 0.0
+		if person_id == "tom":
+			var t := sin(_elapsed * 0.16 + phase)
+			patrol = Vector3(t * 2.4, 0, sin(_elapsed * 0.08 + phase) * 0.5)
+			walking = absf(cos(_elapsed * 0.16 + phase))
+		elif person_id == "priya":
+			var t2 := sin(_elapsed * 0.2 + phase)
+			patrol = Vector3(t2 * 1.8, 0, cos(_elapsed * 0.1 + phase) * 0.35)
+			walking = absf(cos(_elapsed * 0.2 + phase))
+		var desired_pos := home + patrol
+		var move_blend := 1.0 - exp(-2.4 * delta)
+		node.position.x = lerpf(node.position.x, desired_pos.x, move_blend)
+		node.position.z = lerpf(node.position.z, desired_pos.z, move_blend)
+		node.position.y = absf(sin(_elapsed * (2.0 + walking * 3.2) + phase)) * (0.025 + walking * 0.045)
+		npc["position"] = Vector3(node.position.x, 0, node.position.z)
+		if npc.has("body"):
+			var body := npc["body"] as Node3D
+			body.position.x = node.position.x
+			body.position.z = node.position.z
+		var wave_timer := maxf(0.0, float(npc.get("wave_timer", 0.0)) - delta)
+		npc["wave_timer"] = wave_timer
+		village["npcs"][person_id] = npc
+		var body_node := node.get_node_or_null("Body") as Node3D
+		if body_node:
+			var breathe := 1.0 + sin(_elapsed * 1.65 + phase) * 0.018
+			body_node.scale = Vector3(breathe, 1.0, 0.78 * breathe)
+		var head := node.get_node_or_null("Head") as Node3D
+		var arm_l := node.get_node_or_null("ArmL") as Node3D
+		var arm_r := node.get_node_or_null("ArmR") as Node3D
+		var swing := sin(_elapsed * (2.0 + walking * 4.0) + phase) * (0.06 + walking * 0.34)
+		if arm_l:
+			arm_l.rotation.x = swing
+			arm_l.rotation.z = -0.18 + sin(_elapsed * 1.4 + phase) * 0.025
+		if arm_r:
+			if wave_timer > 0.0:
+				var wave_in := clampf(minf(wave_timer, 2.2 - wave_timer) * 4.0, 0.0, 1.0)
+				arm_r.rotation.z = lerpf(0.18, 2.45, wave_in)
+				arm_r.rotation.x = sin(_elapsed * 9.0 + phase) * 0.42 * wave_in
+			else:
+				arm_r.rotation.x = -swing
+				arm_r.rotation.z = 0.18 - sin(_elapsed * 1.4 + phase) * 0.025
 		var to_bike: Vector3 = bike.global_position - node.global_position
 		to_bike.y = 0.0
-		if to_bike.length() < 9.0 and to_bike.length() > 0.1:
+		var dist := to_bike.length()
+		if dist < 11.0 and dist > 0.1:
 			var target_yaw := atan2(-to_bike.x, -to_bike.z)
-			node.rotation.y = lerp_angle(node.rotation.y, target_yaw, clampf(delta * 4.0, 0.0, 1.0))
+			node.rotation.y = lerp_angle(node.rotation.y, target_yaw,
+				1.0 - exp(-4.2 * delta))
+			if head:
+				head.rotation.y = clampf(wrapf(target_yaw - node.rotation.y, -PI, PI), -0.55, 0.55)
+				head.rotation.x = clampf((1.35 - bike.global_position.y) * 0.05, -0.08, 0.16)
+		elif walking > 0.08:
+			var travel_yaw := atan2(-patrol.x, -patrol.z) if patrol.length() > 0.2 else node.rotation.y
+			node.rotation.y = lerp_angle(node.rotation.y, travel_yaw,
+				1.0 - exp(-2.0 * delta))
+			if head:
+				head.rotation.y = lerpf(head.rotation.y, sin(_elapsed * 0.5 + phase) * 0.18,
+					1.0 - exp(-2.0 * delta))
+				head.rotation.x = lerpf(head.rotation.x, 0.0, 1.0 - exp(-2.0 * delta))
 
 
 func _update_bike_speed_multiplier() -> void:
@@ -757,12 +999,12 @@ func _build_pause() -> void:
 	_mute_check.toggled.connect(func(on: bool) -> void: audio.set_muted(on))
 	volume_row.add_child(_mute_check)
 	_make_button(box, "Quit to title", func() -> void:
-		_pause_panel.visible = false
+		_show_panel(_pause_panel, false, false)
 		state = GameState.TITLE
 		bike.set("controls_enabled", false)
 		day_cycle.set("paused", true)
 		_continue_button.visible = FileAccess.file_exists(SAVE_PATH)
-		_title_panel.visible = true)
+		_show_panel(_title_panel, true))
 	_sync_audio_controls()
 
 
@@ -783,6 +1025,7 @@ func _sync_audio_controls() -> void:
 
 func _toast(text: String) -> void:
 	_toast_label.text = text
+	_toast_label.modulate.a = 0.0
 	_toast_timer = 4.5
 
 
@@ -808,6 +1051,7 @@ func _update_hud() -> void:
 	if state == GameState.PLAYING and not _dialogue_open:
 		var target := _nearest_interactable()
 		_prompt_label.text = target.get("prompt", "")
+		_prompt_label.modulate.a = 0.82 + sin(_elapsed * 4.0) * 0.18
 	else:
 		_prompt_label.text = ""
 
@@ -940,6 +1184,7 @@ func _autotest_tick() -> void:
 			_autotest_check(delivery_manager.is_round_complete(), "round complete after 3 deliveries")
 			_autotest_check(objective()["text"].contains("Return"), "objective sends you back")
 		5:
+			_autotest_check(_gate_angle < -0.15, "garden gate visibly swings open")
 			_teleport_bike(village["pickup_point"])
 			_interact()
 			_autotest_check(state == GameState.SUMMARY, "returning shows the day summary")
@@ -977,6 +1222,9 @@ func _autotest_tick() -> void:
 				"winter pond shortcut is physically open")
 			_autotest_check((village["snow_caps"][0] as Node3D).visible, "snow caps show in winter")
 			_autotest_check(not (village["flowers"][0] as Node3D).visible, "flowers hide in winter")
+			_autotest_check((village["seasonal_particles"]["snow"] as Node3D).visible,
+				"snowfall shows in winter")
+			_autotest_check(not (village["grass"] as Node3D).visible, "grass tufts hide under snow")
 			_teleport_bike(Vector3(5, 0, 5))
 			_autotest_check(save_game(), "save game")
 		9:
@@ -1048,6 +1296,10 @@ func _autotest_feel() -> void:
 					"steering turns the bike at speed (%.0f degrees in 1s)" % rad_to_deg(dyaw))
 				_autotest_check(bike.call("camera_is_behind", 0.45),
 					"camera stays behind the bike through a turn")
+				_autotest_check(absf(rad_to_deg(bike._lean)) > 4.0,
+					"bike visibly leans into a turn (%.1f degrees)" % rad_to_deg(bike._lean))
+				_autotest_check(bike._camera.fov > bike.camera_fov + 3.0,
+					"camera FOV widens smoothly at speed (%.1f)" % bike._camera.fov)
 				Input.action_release("steer_right")
 				Input.action_release("pedal_forward")
 				_feel_state = 4
@@ -1116,7 +1368,8 @@ func _autotest_feel() -> void:
 					"bike can ride across Brook Bridge (pos %s)" % bike.global_position)
 				_release_ride_actions()
 				if not _autotest_failed:
-					print("AUTOTEST PASS — full game loop verified (%d checks)" % _autotest_count)
+					print("AUTOTEST PASS — full game loop verified (%d checks, %.0f fps in this run)" % [
+						_autotest_count, Engine.get_frames_per_second()])
 					get_tree().quit(0)
 				_feel_state = 11
 

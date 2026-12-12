@@ -46,5 +46,6 @@ func apply_to_sun(sun: DirectionalLight3D) -> void:
 	sun.rotation_degrees = Vector3(-rad_to_deg(angle) + 90.0, -30.0, 0.0)
 	# Dim at night, bright at midday.
 	var daylight: float = clampf(sin(angle), 0.0, 1.0)
-	sun.light_energy = lerpf(0.08, 1.1, daylight)
-	sun.light_color = Color(1.0, 0.75, 0.55) if daylight < 0.35 else Color(1.0, 0.96, 0.88)
+	sun.light_energy = lerpf(0.055, 1.32, pow(daylight, 0.72))
+	var warm := clampf(1.0 - daylight / 0.42, 0.0, 1.0)
+	sun.light_color = Color(1.0, 0.96, 0.88).lerp(Color(1.0, 0.68, 0.46), warm)
