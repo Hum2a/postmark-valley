@@ -74,7 +74,22 @@ var _leg_left: Node3D
 var _leg_right: Node3D
 var _basket_parcels: Array[MeshInstance3D] = []
 var _headlamp: SpotLight3D
+var _headlamp_target: float = 0.0
+var _lamp_cone: MeshInstance3D
 var _pedal_angle: float = 0.0
+var _front_assembly: Node3D
+var _basket: Node3D
+var _rider: Node3D
+var _scarf_tail: MeshInstance3D
+var _cranks: Array[Node3D] = []
+var _dust: CPUParticles3D
+var _lean: float = 0.0
+var _pitch: float = 0.0
+var _suspension: float = 0.0
+var _distance: float = 0.0
+var _camera_collision_frac: float = 1.0
+var _camera_look: Vector3 = Vector3(0, 1.15, 0)
+var _bell_shake: float = 0.0
 
 const WHEEL_RADIUS: float = 0.35
 
@@ -124,52 +139,119 @@ func _build_visual() -> void:
 	_tube(_bike_body, crank, seat_top, 0.04, frame)
 	_tube(_bike_body, seat_top, head_tube, 0.04, frame)
 	_tube(_bike_body, crank, head_tube, 0.04, frame)
-	_tube(_bike_body, head_tube, front, 0.03, chrome)
+	_front_assembly = Node3D.new()
+	_front_assembly.name = "FrontAssembly"
+	_front_assembly.position = head_tube
+	_bike_body.add_child(_front_assembly)
+	_tube(_front_assembly, Vector3.ZERO, front - head_tube, 0.03, chrome)
 	_tube(_bike_body, rear, seat_top, 0.028, frame)
 	# Saddle, handlebar with grips, bell.
 	_add_box(_bike_body, Vector3(0.3, 0.09, 0.42), seat_top + Vector3(0, 0.06, 0.03), Color(0.4, 0.28, 0.2))
-	_tube(_bike_body, head_tube, head_tube + Vector3(0, 0.16, 0.1), 0.03, chrome)
-	_tube(_bike_body, head_tube + Vector3(-0.34, 0.18, 0.14), head_tube + Vector3(0.34, 0.18, 0.14), 0.028, chrome)
+	_tube(_front_assembly, Vector3.ZERO, Vector3(0, 0.16, 0.1), 0.03, chrome)
+	_tube(_front_assembly, Vector3(-0.34, 0.18, 0.14), Vector3(0.34, 0.18, 0.14), 0.028, chrome)
 	for sx in [-0.36, 0.36]:
-		_tube(_bike_body, head_tube + Vector3(sx - signf(sx) * 0.09, 0.18, 0.14),
-			head_tube + Vector3(sx, 0.18, 0.14), 0.04, Color(0.25, 0.2, 0.18))
+		_tube(_front_assembly, Vector3(sx - signf(sx) * 0.09, 0.18, 0.14),
+			Vector3(sx, 0.18, 0.14), 0.04, Color(0.25, 0.2, 0.18))
 	var bell := MeshInstance3D.new()
 	var bell_mesh := SphereMesh.new()
 	bell_mesh.radius = 0.06
 	bell_mesh.height = 0.09
 	bell.mesh = bell_mesh
-	bell.position = head_tube + Vector3(0.16, 0.24, 0.12)
+	bell.name = "Bell"
+	bell.position = Vector3(0.16, 0.24, 0.12)
 	bell.material_override = _mat(Color(0.92, 0.76, 0.3))
-	_bike_body.add_child(bell)
+	_front_assembly.add_child(bell)
 	# Front basket; parcels appear in it as you collect them.
-	_add_box(_bike_body, Vector3(0.62, 0.4, 0.44), Vector3(0, 0.82, -0.72), Color(0.5, 0.38, 0.24))
-	_add_box(_bike_body, Vector3(0.68, 0.09, 0.5), Vector3(0, 1.04, -0.72), Color(0.6, 0.45, 0.28))
+	_basket = Node3D.new()
+	_basket.name = "Basket"
+	_basket.position = Vector3(0, -0.13, -0.28)
+	_front_assembly.add_child(_basket)
+	_add_box(_basket, Vector3(0.62, 0.4, 0.44), Vector3(0, 0, 0), Color(0.5, 0.38, 0.24))
+	_add_box(_basket, Vector3(0.68, 0.09, 0.5), Vector3(0, 0.22, 0), Color(0.6, 0.45, 0.28))
 	for i in 3:
-		var parcel := _add_box(_bike_body, Vector3(0.4, 0.3, 0.34),
-			Vector3(-0.14 + float(i) * 0.14, 1.12 + float(i % 2) * 0.1, -0.72),
+		var parcel := _add_box(_basket, Vector3(0.4, 0.3, 0.34),
+			Vector3(-0.14 + float(i) * 0.14, 0.3 + float(i % 2) * 0.1, 0),
 			Color(0.8, 0.62, 0.4))
 		parcel.rotation.y = float(i) * 0.4
 		parcel.visible = false
 		_basket_parcels.append(parcel)
 	# Headlamp for after dark.
 	_headlamp = SpotLight3D.new()
-	_headlamp.position = Vector3(0, 0.95, -0.62)
+	_headlamp.position = Vector3(0, 0.0, -0.18)
 	_headlamp.rotation_degrees = Vector3(-8.0, 180.0, 0.0)
 	_headlamp.spot_range = 16.0
 	_headlamp.spot_angle = 34.0
+	_headlamp.spot_angle_attenuation = 1.35
 	_headlamp.light_color = Color(1.0, 0.88, 0.62)
 	_headlamp.light_energy = 0.0
-	_bike_body.add_child(_headlamp)
-	_add_wheel(rear)
-	_add_wheel(front)
+	_front_assembly.add_child(_headlamp)
+	_lamp_cone = MeshInstance3D.new()
+	var cone_mesh := CylinderMesh.new()
+	cone_mesh.top_radius = 0.08
+	cone_mesh.bottom_radius = 1.25
+	cone_mesh.height = 4.6
+	cone_mesh.radial_segments = 20
+	_lamp_cone.mesh = cone_mesh
+	_lamp_cone.position = Vector3(0, -0.28, -2.45)
+	_lamp_cone.rotation.x = deg_to_rad(96.0)
+	var cone_mat := StandardMaterial3D.new()
+	cone_mat.albedo_color = Color(1.0, 0.86, 0.52, 0.075)
+	cone_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cone_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cone_mat.no_depth_test = false
+	_lamp_cone.material_override = cone_mat
+	_lamp_cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_lamp_cone.visible = false
+	_front_assembly.add_child(_lamp_cone)
+	_add_wheel(rear, _bike_body)
+	_add_wheel(front - head_tube, _front_assembly)
+	# Chain, cranks and pedals.
+	_tube(_bike_body, crank + Vector3(0.07, 0.1, 0), rear + Vector3(0.07, 0.08, 0), 0.018, Color(0.25, 0.25, 0.28))
+	_tube(_bike_body, crank + Vector3(0.07, -0.1, 0), rear + Vector3(0.07, -0.08, 0), 0.018, Color(0.25, 0.25, 0.28))
+	for side in [-1.0, 1.0]:
+		var crank_node := Node3D.new()
+		crank_node.position = crank + Vector3(side * 0.13, 0, 0)
+		_bike_body.add_child(crank_node)
+		_add_box(crank_node, Vector3(0.035, 0.34, 0.045), Vector3.ZERO, Color(0.62, 0.64, 0.68))
+		_add_box(crank_node, Vector3(0.2, 0.04, 0.16), Vector3(side * 0.05, 0.19, 0), Color(0.22, 0.2, 0.2))
+		_cranks.append(crank_node)
+	# Dust kicked up by braking and brisk riding.
+	_dust = CPUParticles3D.new()
+	_dust.position = Vector3(0, 0.18, 0.62)
+	_dust.amount = 42
+	_dust.lifetime = 0.85
+	_dust.emitting = false
+	_dust.direction = Vector3(0, 0.55, 1)
+	_dust.spread = 28.0
+	_dust.initial_velocity_min = 0.7
+	_dust.initial_velocity_max = 1.8
+	_dust.gravity = Vector3(0, -0.35, 0)
+	_dust.scale_amount_min = 0.7
+	_dust.scale_amount_max = 1.5
+	var dust_mesh := SphereMesh.new()
+	dust_mesh.radius = 0.07
+	dust_mesh.height = 0.14
+	dust_mesh.radial_segments = 7
+	dust_mesh.rings = 4
+	var dust_mat := StandardMaterial3D.new()
+	dust_mat.albedo_color = Color(0.82, 0.74, 0.58, 0.34)
+	dust_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dust_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dust_mesh.material = dust_mat
+	_dust.mesh = dust_mesh
+	_dust.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_bike_body.add_child(_dust)
 	# Rider: leaning torso, arms to the bars, pedalling legs, cap and scarf.
 	var uniform := Color(0.18, 0.32, 0.62)
 	var skin := Color(0.95, 0.8, 0.65)
-	var torso := _add_box(_bike_body, Vector3(0.44, 0.62, 0.3), Vector3(0, 1.32, 0.16), uniform)
+	_rider = Node3D.new()
+	_rider.name = "Rider"
+	_bike_body.add_child(_rider)
+	var torso := _add_box(_rider, Vector3(0.44, 0.62, 0.3), Vector3(0, 1.32, 0.16), uniform)
 	torso.rotation.x = deg_to_rad(-16.0)
-	_add_box(_bike_body, Vector3(0.46, 0.16, 0.34), Vector3(0, 1.06, 0.24), Color(0.16, 0.2, 0.34))
+	_add_box(_rider, Vector3(0.46, 0.16, 0.34), Vector3(0, 1.06, 0.24), Color(0.16, 0.2, 0.34))
 	for sx in [-0.3, 0.3]:
-		_tube(_bike_body, Vector3(sx, 1.52, 0.02), head_tube + Vector3(sx, 0.18, 0.14), 0.07, uniform)
+		_tube(_rider, Vector3(sx, 1.52, 0.02), head_tube + Vector3(sx, 0.18, 0.14), 0.07, uniform)
 		var hand := MeshInstance3D.new()
 		var hand_mesh := SphereMesh.new()
 		hand_mesh.radius = 0.075
@@ -177,7 +259,7 @@ func _build_visual() -> void:
 		hand.mesh = hand_mesh
 		hand.position = head_tube + Vector3(sx, 0.18, 0.14)
 		hand.material_override = _mat(skin)
-		_bike_body.add_child(hand)
+		_rider.add_child(hand)
 	_leg_left = _make_leg(-0.17, crank, uniform)
 	_leg_right = _make_leg(0.17, crank, uniform)
 	var head := MeshInstance3D.new()
@@ -187,7 +269,7 @@ func _build_visual() -> void:
 	head.mesh = sphere
 	head.position = Vector3(0, 1.82, 0.02)
 	head.material_override = _mat(skin)
-	_bike_body.add_child(head)
+	_rider.add_child(head)
 	for sx in [-0.09, 0.09]:
 		var eye := MeshInstance3D.new()
 		var eye_mesh := SphereMesh.new()
@@ -196,7 +278,7 @@ func _build_visual() -> void:
 		eye.mesh = eye_mesh
 		eye.position = Vector3(sx, 1.86, -0.2)
 		eye.material_override = _mat(Color(0.15, 0.12, 0.1))
-		_bike_body.add_child(eye)
+		_rider.add_child(eye)
 	var cap := MeshInstance3D.new()
 	var cap_mesh := CylinderMesh.new()
 	cap_mesh.top_radius = 0.24
@@ -205,17 +287,19 @@ func _build_visual() -> void:
 	cap.mesh = cap_mesh
 	cap.position = Vector3(0, 2.0, 0.03)
 	cap.material_override = _mat(uniform)
-	_bike_body.add_child(cap)
-	_add_box(_bike_body, Vector3(0.4, 0.045, 0.3), Vector3(0, 1.95, -0.24), uniform)
-	var scarf := _add_box(_bike_body, Vector3(0.34, 0.14, 0.36), Vector3(0, 1.62, 0.05), Color(0.85, 0.3, 0.28))
+	_rider.add_child(cap)
+	_add_box(_rider, Vector3(0.4, 0.045, 0.3), Vector3(0, 1.95, -0.24), uniform)
+	var scarf := _add_box(_rider, Vector3(0.34, 0.14, 0.36), Vector3(0, 1.62, 0.05), Color(0.85, 0.3, 0.28))
 	scarf.rotation.x = deg_to_rad(-10.0)
+	_scarf_tail = _add_box(_rider, Vector3(0.2, 0.5, 0.045), Vector3(0.08, 1.42, 0.28), Color(0.85, 0.3, 0.28))
+	_scarf_tail.rotation.x = deg_to_rad(18.0)
 
 
 func _make_leg(x: float, crank: Vector3, colour: Color) -> Node3D:
 	# Leg pivots at the hip; Main/bike physics swings it as you pedal.
 	var hip := Node3D.new()
 	hip.position = Vector3(x, 1.08, 0.22)
-	_bike_body.add_child(hip)
+	_rider.add_child(hip)
 	_tube_local(hip, Vector3.ZERO, Vector3(0, -0.42, -0.12), 0.085, colour)
 	_tube_local(hip, Vector3(0, -0.42, -0.12), Vector3(0, -0.72, 0.02), 0.07, colour)
 	_add_box(hip, Vector3(0.13, 0.08, 0.3), Vector3(0, -0.74, -0.04), Color(0.25, 0.2, 0.18))
@@ -249,14 +333,13 @@ func set_parcels(count: int) -> void:
 
 
 func set_headlamp(on: bool) -> void:
-	if _headlamp:
-		_headlamp.light_energy = 2.6 if on else 0.0
+	_headlamp_target = 2.6 if on else 0.0
 
 
-func _add_wheel(pos: Vector3) -> void:
+func _add_wheel(pos: Vector3, parent: Node3D) -> void:
 	var hub := Node3D.new()
 	hub.position = pos
-	_bike_body.add_child(hub)
+	parent.add_child(hub)
 	var wheel := MeshInstance3D.new()
 	var tyre := TorusMesh.new()
 	tyre.inner_radius = WHEEL_RADIUS - 0.09
@@ -267,10 +350,21 @@ func _add_wheel(pos: Vector3) -> void:
 	wheel.rotation.y = PI / 2.0
 	wheel.material_override = _mat(Color(0.14, 0.14, 0.16))
 	hub.add_child(wheel)
-	for i in 3:
-		var spoke := _add_box(hub, Vector3(0.035, WHEEL_RADIUS * 1.8, 0.035), Vector3.ZERO,
+	for i in 6:
+		var spoke := _add_box(hub, Vector3(0.022, WHEEL_RADIUS * 1.82, 0.022), Vector3.ZERO,
 			Color(0.8, 0.82, 0.86))
-		spoke.rotation.x = float(i) * PI / 3.0
+		spoke.rotation.x = float(i) * PI / 6.0
+	var guard := MeshInstance3D.new()
+	var guard_mesh := TorusMesh.new()
+	guard_mesh.inner_radius = WHEEL_RADIUS + 0.025
+	guard_mesh.outer_radius = WHEEL_RADIUS + 0.075
+	guard_mesh.rings = 24
+	guard_mesh.ring_segments = 6
+	guard.mesh = guard_mesh
+	guard.rotation.y = PI / 2.0
+	guard.material_override = _mat(Color(0.68, 0.2, 0.18))
+	parent.add_child(guard)
+	guard.position = pos + Vector3(0, 0.035, 0)
 	var axle := MeshInstance3D.new()
 	var axle_mesh := CylinderMesh.new()
 	axle_mesh.top_radius = 0.055
@@ -316,6 +410,8 @@ func _build_camera() -> void:
 func snap_camera_behind() -> void:
 	# Used after a teleport so the camera doesn't swing across the map to catch up.
 	_prev_yaw = rotation.y
+	_camera_collision_frac = 1.0
+	_camera_look = Vector3(0, 1.15, 0)
 	if _cam_rig:
 		_cam_rig.rotation = Vector3.ZERO
 	if _camera:
@@ -372,19 +468,75 @@ func _physics_process(delta: float) -> void:
 	var steer_amount: float = steer * deg_to_rad(turn_rate_degrees) * steer_scale * delta
 	rotate_y(-steer_amount)
 	var speed_ratio := clampf(speed / maxf(max_speed, 0.1), -1.0, 1.0)
-	_steer_visual = lerpf(_steer_visual, steer * speed_ratio, 8.0 * delta)
-	_bike_body.rotation.z = -_steer_visual * deg_to_rad(lean_degrees)
-	_bike_body.rotation.x = clampf(speed / maxf(max_speed, 0.1), 0.0, 1.0) * 0.05
+	var visual_delta := clampf(delta, 0.0, 0.05)
+	# Frame-rate-independent exponential damping: the same settle time at
+	# 30, 60 or 144 fps, with no spring overshoot.
+	var lean_target := steer * clampf(absf(speed) / 6.0, 0.0, 1.0)
+	_steer_visual = lerpf(_steer_visual, lean_target, 1.0 - exp(-7.5 * visual_delta))
+	_lean = lerpf(_lean, -_steer_visual * deg_to_rad(lean_degrees),
+		1.0 - exp(-8.5 * visual_delta))
+	var pitch_target := clampf(-pedal * 0.035 + (0.075 if braking and absf(speed) > 2.0 else 0.0), -0.05, 0.09)
+	_pitch = lerpf(_pitch, pitch_target, 1.0 - exp(-6.0 * visual_delta))
+	_distance += absf(speed) * visual_delta
+	var bump := sin(_distance * 2.35) * 0.012 * clampf(absf(speed) / max_speed, 0.0, 1.0)
+	if is_on_floor():
+		bump += sin(_distance * 5.1) * 0.006 * clampf(absf(speed) / max_speed, 0.0, 1.0)
+	_suspension = lerpf(_suspension, bump, 1.0 - exp(-13.0 * visual_delta))
+	_bike_body.rotation.z = _lean
+	_bike_body.rotation.x = _pitch
+	_bike_body.position.y = _suspension
+	if _front_assembly:
+		_front_assembly.rotation.y = lerpf(_front_assembly.rotation.y,
+			-steer * deg_to_rad(24.0) * clampf(1.15 - absf(speed_ratio) * 0.45, 0.55, 1.0),
+			1.0 - exp(-10.0 * visual_delta))
+	if _basket:
+		_basket.position.y = -0.13 + sin(_distance * 3.1) * 0.018 * clampf(absf(speed) / 5.0, 0.0, 1.0)
+		_basket.rotation.z = sin(_distance * 2.2) * 0.025 * clampf(absf(speed) / 6.0, 0.0, 1.0)
+	if _rider:
+		var effort := clampf(absf(pedal), 0.0, 1.0) * clampf(absf(speed) / 4.0, 0.0, 1.0)
+		_rider.position.y = sin(_pedal_angle * 2.0) * 0.018 * effort
+		_rider.rotation.z = _lean * 0.16
+		_rider.rotation.x = lerpf(_rider.rotation.x, -effort * 0.045,
+			1.0 - exp(-5.0 * visual_delta))
+	if _scarf_tail:
+		var flutter := clampf(absf(speed) / max_speed, 0.0, 1.0)
+		_scarf_tail.rotation.x = deg_to_rad(18.0 + flutter * 38.0) + sin(_distance * 4.2) * 0.08 * flutter
+		_scarf_tail.rotation.z = sin(_distance * 3.3) * 0.1 * flutter
+	_bell_shake = move_toward(_bell_shake, 0.0, visual_delta * 2.8)
+	var bell := _front_assembly.get_node_or_null("Bell") as Node3D if _front_assembly else null
+	if bell:
+		bell.rotation.z = sin(_elapsed_bell() * 55.0) * 0.35 * _bell_shake
+	if _headlamp:
+		_headlamp.light_energy = lerpf(_headlamp.light_energy, _headlamp_target,
+			1.0 - exp(-4.5 * visual_delta))
+		if _lamp_cone:
+			_lamp_cone.visible = _headlamp.light_energy > 0.04
+			var cone_mat := _lamp_cone.material_override as StandardMaterial3D
+			if cone_mat:
+				cone_mat.albedo_color.a = 0.075 * clampf(_headlamp.light_energy / 2.6, 0.0, 1.0)
+	if _dust:
+		_dust.emitting = is_on_floor() and ((braking and absf(speed) > 3.0) or absf(speed) > 11.5)
 
 	var spin: float = (speed / WHEEL_RADIUS) * delta
 	for hub in _wheel_hubs:
 		hub.rotate_x(-spin)
-	# Legs pedal with the cranks; they rest when you coast to a stop.
-	_pedal_angle += speed * 1.9 * delta
+	# Cadence follows effort: pedalling drives the legs, coasting lets them
+	# settle level instead of windmilling at wheel speed.
+	var cadence := 0.0
+	if pedal > 0.05:
+		cadence = clampf(2.2 + absf(speed) * 0.72, 2.2, 10.5)
+	elif absf(speed) > 0.5 and not braking:
+		cadence = clampf(absf(speed) * 0.22, 0.0, 2.4)
+	_pedal_angle += cadence * delta * signf(speed if absf(speed) > 0.1 else 1.0)
+	var leg_amount := clampf(cadence / 5.0, 0.0, 1.0)
 	if _leg_left:
-		_leg_left.rotation.x = sin(_pedal_angle) * 0.55 * clampf(absf(speed) / 3.0, 0.0, 1.0)
+		_leg_left.rotation.x = lerpf(_leg_left.rotation.x,
+			sin(_pedal_angle) * 0.55 * leg_amount, 1.0 - exp(-12.0 * visual_delta))
 	if _leg_right:
-		_leg_right.rotation.x = sin(_pedal_angle + PI) * 0.55 * clampf(absf(speed) / 3.0, 0.0, 1.0)
+		_leg_right.rotation.x = lerpf(_leg_right.rotation.x,
+			sin(_pedal_angle + PI) * 0.55 * leg_amount, 1.0 - exp(-12.0 * visual_delta))
+	for i in _cranks.size():
+		_cranks[i].rotation.x = _pedal_angle + float(i) * PI
 
 	if not is_on_floor():
 		velocity.y -= 20.0 * delta
@@ -432,12 +584,14 @@ func _update_camera(delta: float) -> void:
 	var yaw_delta := wrapf(rotation.y - _prev_yaw, -PI, PI)
 	_prev_yaw = rotation.y
 	_cam_rig.rotation.y = wrapf(_cam_rig.rotation.y - yaw_delta, -PI, PI)
-	var follow := 1.0 - exp(-camera_follow_sharpness * delta)
-	_cam_rig.rotation.y = lerp_angle(_cam_rig.rotation.y, 0.0, follow)
-	_apply_camera_pose(follow)
+	var follow := 1.0 - exp(-camera_follow_sharpness * clampf(delta, 0.0, 0.05))
+	var steer := Input.get_axis("steer_left", "steer_right") if controls_enabled else 0.0
+	var look_ahead := -steer * deg_to_rad(4.5) * clampf(absf(speed) / max_speed, 0.0, 1.0)
+	_cam_rig.rotation.y = lerp_angle(_cam_rig.rotation.y, look_ahead, follow)
+	_apply_camera_pose(follow, delta)
 
 
-func _apply_camera_pose(blend: float) -> void:
+func _apply_camera_pose(blend: float, delta: float = 1.0 / 60.0) -> void:
 	var t := clampf(absf(speed) / maxf(max_speed, 0.1), 0.0, 1.0)
 	# Smoothstep: FOV and pullback ease in, they don't pop at the first pedal.
 	var speed_feel := t * t * (3.0 - 2.0 * t)
@@ -451,21 +605,43 @@ func _apply_camera_pose(blend: float) -> void:
 		var query := PhysicsRayQueryParameters3D.create(origin, desired)
 		query.exclude = [get_rid()]
 		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		var wanted_frac := 1.0
 		if not hit.is_empty():
-			var frac := clampf(origin.distance_to(hit["position"]) / maxf(origin.distance_to(desired), 0.01), 0.16, 1.0)
-			target.z *= frac * 0.92
-			target.y = lerpf(1.6, height, frac)
+			wanted_frac = clampf(origin.distance_to(hit["position"]) /
+				maxf(origin.distance_to(desired), 0.01), 0.16, 1.0)
+		# Pull in promptly, drift back out gently: no collision pop either way.
+		var collision_rate := 14.0 if wanted_frac < _camera_collision_frac else 3.2
+		_camera_collision_frac = lerpf(_camera_collision_frac, wanted_frac,
+			1.0 - exp(-collision_rate * clampf(delta, 0.0, 0.05)))
+		target.z *= _camera_collision_frac * (0.92 if _camera_collision_frac < 0.99 else 1.0)
+		target.y = lerpf(1.6, height, _camera_collision_frac)
 	if blend >= 1.0:
 		_camera.position = target
+		_camera.fov = lerpf(camera_fov, camera_fov_at_speed, speed_feel)
+		_camera_look = Vector3(0, 1.15, 0)
 	else:
-		_camera.position = _camera.position.lerp(target, clampf(blend, 0.0, 1.0))
-	_camera.fov = lerpf(camera_fov, camera_fov_at_speed, speed_feel)
-	# Look down at the rider's chest. Positive pitch would aim at the sky.
-	var look_height := 1.15
-	_camera.rotation = Vector3(-atan2(height - look_height, dist), 0.0, 0.0)
+		var pos_blend := 1.0 - exp(-7.0 * clampf(delta, 0.0, 0.05))
+		_camera.position = _camera.position.lerp(target, pos_blend)
+		_camera.fov = lerpf(_camera.fov, lerpf(camera_fov, camera_fov_at_speed, speed_feel),
+			1.0 - exp(-3.4 * clampf(delta, 0.0, 0.05)))
+		var desired_look := Vector3(_steer_visual * 0.35, 1.15, -1.2 * speed_feel)
+		_camera_look = _camera_look.lerp(desired_look,
+			1.0 - exp(-5.0 * clampf(delta, 0.0, 0.05)))
+	# Aim from the smoothed pose at a smoothed point ahead of the rider.
+	var local_look := _camera_look
+	if _cam_rig:
+		local_look = _cam_rig.to_local(to_global(_camera_look))
+	var direction := local_look - _camera.position
+	if direction.length() > 0.05:
+		_camera.rotation = Vector3(atan2(direction.y, -direction.z), atan2(-direction.x, -direction.z), 0.0)
+
+
+func _elapsed_bell() -> float:
+	return float(Engine.get_physics_frames()) / float(Engine.physics_ticks_per_second)
 
 
 func ring_bell() -> void:
+	_bell_shake = 1.0
 	bell_rung.emit()
 
 

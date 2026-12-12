@@ -45,8 +45,14 @@ shop. Chat with E; their lines change once the gate is open.
 - **Winter** — snow on roofs and ground, flowers gone, the pond freezes
   into a shortcut and the hill turns icy and slow.
 
-Day/night runs through it all: windows glow, street lamps light, and your
-bike has a headlamp. The round never fails — finish whenever, then start
+Day/night runs through it all: the sky, fog and lamps ease through dawn,
+dusk and night, windows glow, and your bike has a headlamp with a soft
+light cone. The village is alive in small ways — chimney smoke, drifting
+petals/leaves/snow by season, fireflies after dark, swaying trees,
+bunting and laundry in the breeze, grazing sheep, circling birds, and
+villagers who breathe, look at you, stroll, and wave back at the bell.
+The bike leans and pitches with your riding, the front wheel and basket
+move with the steering, and the camera follows with damped look-ahead. The round never fails — finish whenever, then start
 the next day from the summary screen. Progress autosaves at each summary;
 trust and the garden gate persist across days.
 
@@ -76,7 +82,7 @@ cd postmark-valley
 .\build.ps1
 ```
 
-That runs the 50-check autotest, then builds
+That runs the 55-check autotest, then builds
 `builds\windows\postmark-valley.exe` (double-click to play) and
 `builds\linux\postmark-valley.x86_64`. If PowerShell refuses to run the
 script, double-click `build.bat` instead — same thing.
@@ -102,7 +108,7 @@ With Godot on your PATH as `godot`, from the repo folder:
 ```sh
 godot --path .            # play the game
 godot --path . --editor   # open the project in the editor
-godot --headless --path . -- --autotest   # 50 checks, prints AUTOTEST PASS
+godot --headless --path . -- --autotest   # 55 checks, prints AUTOTEST PASS
 ```
 
 Screenshots of the real game (needs a display or Xvfb):
