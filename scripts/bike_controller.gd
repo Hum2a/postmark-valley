@@ -416,6 +416,11 @@ func snap_camera_behind() -> void:
 		_cam_rig.rotation = Vector3.ZERO
 	if _camera:
 		_apply_camera_pose(1.0)
+	# Physics interpolation is on: without this, the drawn bike/camera
+	# interpolate from the pre-teleport transform and streak across the map.
+	reset_physics_interpolation()
+	if _cam_rig:
+		_cam_rig.reset_physics_interpolation()
 
 
 func camera_is_behind(min_dot: float = 0.65) -> bool:

@@ -1211,6 +1211,11 @@ func _autotest_tick() -> void:
 			_respawn()
 			_autotest_check(bike.global_position.distance_to(Vector3(0, 0, -8.5)) < 2.0,
 				"respawn returns to the post office")
+			# Horizontal only: spawn sets the bike 0.4 above ground, so Y settles.
+			var interp := bike.get_global_transform_interpolated().origin
+			_autotest_check(Vector2(interp.x, interp.z).distance_to(
+				Vector2(bike.global_position.x, bike.global_position.z)) < 0.05,
+				"teleport resets physics interpolation (no streak)")
 		7:
 			season_manager.set_season(SeasonManagerScript.Season.WINTER)
 			_autotest_check(season_manager.get_route_state("pond_crossing") == SeasonManagerScript.RouteState.OPEN,
