@@ -225,17 +225,6 @@ missing, the workflow stops before deploying and says which.
 There are no preview deployments: `workers.dev` and preview URLs are off,
 and the only address is the custom domain.
 
-## Tweak how the bike feels
-
-No code required. Open the project in Godot, double-click
-`scenes/player_bike.tscn`, click the **PlayerBike** node, and adjust the
-riding numbers in the Inspector (top speed, pedalling, brakes, steering,
-lean, camera). Top speed is in metres per second — **14 is about 50 km/h**.
-
-Godot games ship on Steam as a native Windows export uploaded via SteamPipe.
-No Steam fee has been paid and no store page exists — do not pay the $100
-Steam Direct fee until the game has had a proper human playtest.
-
 ### Deploying (for agents)
 
 Full notes are in AGENTS.md.
@@ -253,6 +242,17 @@ Full notes are in AGENTS.md.
 - The Deploy workflow, deploy/, wrangler.toml and the repository secrets
   belong to Mudkip. Don't edit them; if a deploy fails for an infrastructure
   reason, flag it to Mudkip with the run URL.
+
+## Tweak how the bike feels
+
+No code required. Open the project in Godot, double-click
+`scenes/player_bike.tscn`, click the **PlayerBike** node, and adjust the
+riding numbers in the Inspector (top speed, pedalling, brakes, steering,
+lean, camera). Top speed is in metres per second — **14 is about 50 km/h**.
+
+Godot games ship on Steam as a native Windows export uploaded via SteamPipe.
+No Steam fee has been paid and no store page exists — do not pay the $100
+Steam Direct fee until the game has had a proper human playtest.
 
 ## Project layout
 
