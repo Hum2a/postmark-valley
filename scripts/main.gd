@@ -1821,8 +1821,8 @@ func _autotest_tick() -> void:
 				and (_debug_buttons[0] as Button).visible == OS.is_debug_build(),
 				"pause debug buttons only in debug builds")
 			_autotest_check(str(ProjectSettings.get_setting(
-					"application/boot_splash/image", "")) == "res://assets/splash.svg"
-				and ResourceLoader.exists("res://assets/splash.svg"),
+					"application/boot_splash/image", "")) == "res://assets/splash.png"
+				and ResourceLoader.exists("res://assets/splash.png"),
 				"custom boot splash configured")
 			_autotest_check(_loading_label != null
 				and _loading_label.text.contains("Postmark Valley"),
