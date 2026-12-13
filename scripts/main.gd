@@ -53,6 +53,14 @@ var _dialogue_panel: Control
 var _dialogue_name: Label
 var _dialogue_text: Label
 var _continue_button: Button
+var _menu_buttons: Dictionary = {}
+var _settings_panel: Control
+var _settings_box: VBoxContainer
+var _credits_panel: Control
+var _confirm_panel: Control
+var _confirm_label: Label
+var _confirm_action: Callable
+var _panel_return: Control
 var _volume_slider: HSlider
 var _mute_check: CheckBox
 var _dialogue_open: bool = false
@@ -1026,6 +1034,9 @@ func _setup_ui() -> void:
 	_dialogue_panel = dialogue_dim
 	_dialogue_panel.visible = false
 	_build_title()
+	_build_settings()
+	_build_credits()
+	_build_confirm()
 	_build_pause()
 	_build_summary()
 
@@ -1037,14 +1048,92 @@ func _build_title() -> void:
 	var sub := _make_label(box, "A cosy village postman game.\nRide the round, deliver the parcels,\nwatch the seasons change the routes.",
 		20, Color(0.32, 0.27, 0.22))
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_make_button(box, "Start new game", func() -> void: new_game())
-	_continue_button = _make_button(box, "Continue", func() -> void: continue_game())
-	_continue_button.visible = FileAccess.file_exists(SAVE_PATH)
+	_menu_buttons["continue"] = _make_button(box, "Continue", func() -> void: continue_game())
+	_menu_buttons["new"] = _make_button(box, "New game", func() -> void:
+		if FileAccess.file_exists(SAVE_PATH):
+			_show_confirm("Start a new game? Your saved round will be overwritten.",
+				func() -> void: new_game())
+		else:
+			new_game())
+	_menu_buttons["load"] = _make_button(box, "Load game", func() -> void: continue_game())
+	_menu_buttons["settings"] = _make_button(box, "Settings",
+		func() -> void: _open_settings(_title_panel))
+	_menu_buttons["credits"] = _make_button(box, "Credits", func() -> void:
+		_show_panel(_title_panel, false, false)
+		_show_panel(_credits_panel, true))
+	_menu_buttons["quit"] = _make_button(box, "Quit", func() -> void:
+		_show_confirm("Quit Postmark Valley?", func() -> void: get_tree().quit()))
+	_continue_button = _menu_buttons["continue"]
+	_refresh_menu_buttons()
 	var controls := _make_label(box,
 		"W/S or arrow keys ride  •  A/D steer  •  Space brake\nE interact  •  B bell  •  R back to post office  •  Esc pause  •  M mute",
 		16, Color(0.45, 0.4, 0.35))
 	controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title_panel.visible = true
+
+
+func _refresh_menu_buttons() -> void:
+	var has_save := FileAccess.file_exists(SAVE_PATH)
+	if _menu_buttons.has("continue"):
+		(_menu_buttons["continue"] as Button).disabled = not has_save
+		(_menu_buttons["load"] as Button).disabled = not has_save
+
+
+func _show_confirm(text: String, action: Callable) -> void:
+	_confirm_label.text = text
+	_confirm_action = action
+	_show_panel(_confirm_panel, true)
+
+
+func _build_confirm() -> void:
+	var box := _centre_card("Are you sure?")
+	_confirm_panel = box.get_parent().get_parent().get_parent()
+	_confirm_label = _make_label(box, "", 19, Color(0.32, 0.27, 0.22))
+	_confirm_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_confirm_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_make_button(box, "Yes", func() -> void:
+		_show_panel(_confirm_panel, false, false)
+		if _confirm_action.is_valid():
+			_confirm_action.call())
+	_make_button(box, "No, go back", func() -> void:
+		audio.play("ui_back")
+		_show_panel(_confirm_panel, false))
+
+
+func _build_credits() -> void:
+	var box := _centre_card("Credits")
+	_credits_panel = box.get_parent().get_parent().get_parent()
+	var text := _make_label(box,
+		"Postmark Valley\n\nA cosy village postman game by Humza.\nVillage, bike, seasons and every sound\nbuilt in code — original synthesised audio,\nno downloaded assets.\n\nFont: Noto Sans (SIL Open Font License).\nEngine: Godot 4.7.2.",
+		19, Color(0.32, 0.27, 0.22))
+	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_make_button(box, "Back", func() -> void:
+		audio.play("ui_back")
+		_show_panel(_credits_panel, false, false)
+		_show_panel(_title_panel, true))
+
+
+func _build_settings() -> void:
+	var box := _centre_card("Settings")
+	_settings_panel = box.get_parent().get_parent().get_parent()
+	_settings_box = box
+	# Graphics (#60), audio (#61) and camera (#70) rows are added to
+	# _settings_box by their builders; Back is always last.
+	_make_button(box, "Back", func() -> void: _close_settings())
+
+
+func _open_settings(return_to: Control) -> void:
+	_panel_return = return_to
+	_show_panel(return_to, false, false)
+	_show_panel(_settings_panel, true)
+	audio.play("ui_open")
+
+
+func _close_settings() -> void:
+	audio.play("ui_back")
+	_show_panel(_settings_panel, false, false)
+	if _panel_return:
+		_show_panel(_panel_return, true)
 
 
 func _build_pause() -> void:
@@ -1088,7 +1177,7 @@ func _build_pause() -> void:
 			_title_camera.current = true
 		bike.set("controls_enabled", false)
 		day_cycle.set("paused", true)
-		_continue_button.visible = FileAccess.file_exists(SAVE_PATH)
+		_refresh_menu_buttons()
 		_show_panel(_title_panel, true))
 	_sync_audio_controls()
 
@@ -1332,6 +1421,11 @@ func _autotest_tick() -> void:
 			_update_title_camera(1.0)
 			_autotest_check(_title_angle > angle_before,
 				"title camera pans slowly over the valley")
+			_autotest_check(_menu_buttons.size() == 6,
+				"main menu has Continue/New/Load/Settings/Credits/Quit")
+			_show_confirm("Test?", func() -> void: pass)
+			_autotest_check(_confirm_panel.visible, "quit/new-game confirm dialog shows")
+			_show_panel(_confirm_panel, false, false)
 		1:
 			_teleport_bike(village["pickup_point"])
 			_interact()
