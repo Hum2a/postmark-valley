@@ -24,6 +24,7 @@ const MapScreenScript := preload("res://scripts/map_screen.gd")
 const JournalScript := preload("res://scripts/journal.gd")
 const AccessibilityScript := preload("res://scripts/accessibility.gd")
 const UiScalingScript := preload("res://scripts/ui_scaling.gd")
+const PhotoModeScript := preload("res://scripts/photo_mode.gd")
 
 enum GameState { TITLE, PLAYING, PAUSED, SUMMARY }
 
@@ -249,6 +250,23 @@ func _input(event: InputEvent) -> void:
 		var now_muted: bool = audio.toggle_muted()
 		_sync_audio_controls()
 		_toast("Sound off" if now_muted else "Sound on")
+		return
+	if event.is_action_pressed("photo_mode") and state == GameState.PLAYING:
+		if _photo_mode and _photo_mode.active:
+			_exit_photo_mode()
+		else:
+			_enter_photo_mode()
+		return
+	if _photo_mode and _photo_mode.active:
+		if event is InputEventKey and (event as InputEventKey).pressed:
+			match (event as InputEventKey).physical_keycode:
+				KEY_F:
+					_photo_hint.text = "Filter: %s   Enter save photo   F2/Esc exit" % _photo_mode.cycle_filter()
+				KEY_ENTER, KEY_KP_ENTER:
+					var path: String = _photo_mode.capture(get_viewport())
+					_photo_hint.text = "Saved %s   F2/Esc exit" % path if path != "" else "Could not save photo"
+				KEY_ESCAPE:
+					_exit_photo_mode()
 		return
 	match state:
 		GameState.TITLE:
@@ -1727,6 +1745,8 @@ func _autotest_tick() -> void:
 	match _autotest_step:
 		0:
 			_autotest_check(state == GameState.TITLE, "game starts on the title screen")
+			_autotest_check(PhotoModeScript.self_test().is_empty(),
+				"photo mode filters defined (#74)")
 			_autotest_check(UiScalingScript.self_test().is_empty(),
 				"UI scaling: 16:9/16:10/ultrawide classification + panel fits (#72)")
 			_autotest_check(AccessibilityScript.self_test().is_empty()
@@ -2392,3 +2412,47 @@ func _subtitle(text: String) -> void:
 	_subtitle_label.text = text
 	_subtitle_label.visible = true
 	_subtitle_timer = 2.5
+
+
+# --- photo mode (#74) ----------------------------------------------------------
+
+var _photo_mode: Node3D
+var _photo_hint: Label
+var _photo_layer: CanvasLayer
+
+
+func _enter_photo_mode() -> void:
+	if _photo_mode == null:
+		_photo_mode = PhotoModeScript.new()
+		add_child(_photo_mode)
+		_photo_layer = CanvasLayer.new()
+		_photo_layer.layer = 5
+		add_child(_photo_layer)
+		_photo_hint = _make_label(_photo_layer,
+			"Photo mode: WASD fly, Q/E down/up, drag to look, F filter, Enter save, F2/Esc exit (Steam F12 works too)",
+			17, Color(1, 1, 1, 0.9))
+		_photo_hint.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+		_photo_hint.offset_left = -520
+		_photo_hint.offset_right = 520
+		_photo_hint.offset_top = -40
+		_photo_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_photo_mode.enter(bike.global_position, bike.rotation.y, environment)
+	_hud.visible = false
+	_photo_layer.visible = true
+	bike.set("controls_enabled", false)
+	day_cycle.set("paused", true)
+	audio.play("ui_open")
+
+
+func _exit_photo_mode() -> void:
+	_photo_mode.exit()
+	_hud.visible = true
+	_photo_layer.visible = false
+	var bike_camera: Camera3D = bike.get("_camera")
+	if bike_camera:
+		bike_camera.current = true
+	bike.call("snap_camera_behind")
+	if state == GameState.PLAYING:
+		bike.set("controls_enabled", true)
+		day_cycle.set("paused", false)
+	audio.play("ui_back")
