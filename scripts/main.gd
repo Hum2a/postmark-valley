@@ -278,9 +278,8 @@ func start_next_day() -> void:
 	elif not free_roam:
 		day_cycle.day += 1
 	day_cycle.time_of_day = 8.0
-	# The season turns every three days, so routes keep changing.
-	if day_cycle.day > 1 and (day_cycle.day - 1) % 3 == 0:
-		season_manager.set_season((season_manager.current_season + 1) % 4)
+	# The season turns overnight on the story schedule (MUD-185 data).
+	season_manager.apply_schedule_for_day(day_cycle.day)
 	delivery_manager.start_day(day_cycle.day)
 	_place_bike_at_spawn()
 	state = GameState.PLAYING
@@ -1065,9 +1064,11 @@ func _build_pause() -> void:
 			if save_game(captured):
 				_toast("Saved to slot %d." % captured))
 	_make_button(box, "Restart today", func() -> void: restart_day())
-	_make_button(box, "Change season (test)", func() -> void:
+	var season_button := _make_button(box, "Change season (test)", func() -> void:
 		season_manager.cycle_season()
 		_toast("Season: %s" % season_manager.season_name()))
+	# Season cycling is a debug tool only; players get the story schedule.
+	season_button.visible = OS.is_debug_build()
 	_make_button(box, "Advance time 2 hours", func() -> void:
 		day_cycle.advance_hours(2.0)
 		_toast("Time: %s" % day_cycle.time_string()))
@@ -1378,6 +1379,19 @@ func _autotest_tick() -> void:
 				"week calendar: Monday to Sunday, final day, days left")
 			_autotest_check(day_cycle.calendar_text().contains("of 7"),
 				"HUD calendar text shows day of 7")
+			# MUD-185: season schedule tied to the story week.
+			var schedule_ok := true
+			var expected := [0, 0, 1, 1, 2, 2, 3]
+			for d in range(1, 8):
+				if season_manager.season_for_day(d) != expected[d - 1]:
+					schedule_ok = false
+			_autotest_check(schedule_ok,
+				"season schedule Spring1-2 Summer3-4 Autumn5-6 Winter7")
+			season_manager.set_season(0)
+			_autotest_check(season_manager.apply_schedule_for_day(3)
+				and season_manager.current_season == 1
+				and not season_manager.apply_schedule_for_day(4),
+				"season turns overnight only on schedule days")
 			_autotest_step = 12
 			_feel_state = 0
 			return
