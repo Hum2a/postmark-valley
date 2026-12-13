@@ -1316,6 +1316,13 @@ func _autotest_tick() -> void:
 			season_manager.set_season(SeasonManagerScript.Season.SUMMER)
 			_autotest_check((village["flowers"][0] as Node3D).visible, "flowers return in summer")
 		11:
+			bike.call("apply_camera_look", Vector2(200, 0))
+			_autotest_check(absf(float(bike.get("_cam_orbit_yaw"))) > 0.5,
+				"mouse look orbits the camera")
+			bike.call("apply_camera_look", Vector2(0, 10000))
+			_autotest_check(float(bike.get("_cam_orbit_pitch")) <= 0.65,
+				"camera pitch is clamped above ground")
+			bike.set("_cam_idle", 99.0)
 			var head_on: Dictionary = bike.call("collision_response", 1.0, 12.0)
 			_autotest_check(float(head_on["bounce"]) > 0.5 and float(head_on["bounce"]) <= 2.2,
 				"head-on hit bounces back a little, capped (%.2f)" % float(head_on["bounce"]))

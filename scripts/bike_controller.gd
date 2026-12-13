@@ -95,6 +95,12 @@ var _distance: float = 0.0
 var _camera_collision_frac: float = 1.0
 var _camera_look: Vector3 = Vector3(0, 1.15, 0)
 var _bell_shake: float = 0.0
+# Free camera (MUD-157). Sensitivity/invert are the hooks for U16 settings.
+var camera_sensitivity: float = 1.0
+var camera_invert_y: bool = false
+var _cam_orbit_yaw: float = 0.0
+var _cam_orbit_pitch: float = 0.0  # radians, clamped; camera stays above ground
+var _cam_idle: float = 99.0
 var _wobble: float = 0.0  # rider wobble after a bonk, decays
 var _bonk_cooldown: float = 0.0
 var bonk_count: int = 0
@@ -435,6 +441,9 @@ func snap_camera_behind() -> void:
 	# Used after a teleport so the camera doesn't swing across the map to catch up.
 	_prev_yaw = rotation.y
 	_camera_collision_frac = 1.0
+	_cam_orbit_yaw = 0.0
+	_cam_orbit_pitch = 0.0
+	_cam_idle = 99.0
 	_camera_look = Vector3(0, 1.15, 0)
 	if _cam_rig:
 		_cam_rig.rotation = Vector3.ZERO
@@ -695,7 +704,20 @@ func _update_camera(delta: float) -> void:
 	var follow := 1.0 - exp(-camera_follow_sharpness * clampf(delta, 0.0, 0.05))
 	var steer := Input.get_axis("steer_left", "steer_right") if controls_enabled else 0.0
 	var look_ahead := -steer * deg_to_rad(4.5) * clampf(absf(speed) / max_speed, 0.0, 1.0)
-	_cam_rig.rotation.y = lerp_angle(_cam_rig.rotation.y, look_ahead, follow)
+	# Right stick orbits too (axes 2/3), with a small deadzone.
+	if controls_enabled:
+		var stick := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X),
+			Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
+		if stick.length() > 0.18:
+			apply_camera_look(stick * delta * 140.0)
+	_cam_idle += delta
+	if _cam_idle > 1.5:
+		# Drift back behind the bike after ~1.5 s of no looking around.
+		var recentre := 1.0 - exp(-2.2 * clampf(delta, 0.0, 0.05))
+		_cam_orbit_yaw = lerp_angle(_cam_orbit_yaw, 0.0, recentre)
+		_cam_orbit_pitch = lerpf(_cam_orbit_pitch, 0.0, recentre)
+	_cam_rig.rotation.y = lerp_angle(_cam_rig.rotation.y,
+		look_ahead + _cam_orbit_yaw, follow)
 	_apply_camera_pose(follow, delta)
 
 
@@ -706,6 +728,10 @@ func _apply_camera_pose(blend: float, delta: float = 1.0 / 60.0) -> void:
 	var dist := lerpf(camera_distance, camera_distance_at_speed, speed_feel)
 	var height := lerpf(camera_height, camera_height_at_speed, speed_feel)
 	var target := Vector3(0.0, height, dist)
+	# Orbit pitch raises/lowers the camera; clamped so it never goes
+	# under the ground (target.y floor) or over the top.
+	target.y = maxf(0.65, height + sin(_cam_orbit_pitch) * dist)
+	target.z = dist * cos(_cam_orbit_pitch)
 	if wind_amount > 0.0 and not reduce_motion:
 		# Tiny high-frequency wobble, only flat-out. Cosy, not an earthquake.
 		var tsec := float(Engine.get_physics_frames()) / 60.0
@@ -763,6 +789,21 @@ func speed_kmh() -> float:
 	# Bonking a wall then reads as 0 km/h instead of a stuck "50".
 	return Vector2(velocity.x, velocity.z).length() * 3.6
 
+func apply_camera_look(relative: Vector2) -> void:
+	# relative is in "pixels-ish" units (mouse motion, or stick scaled).
+	_cam_orbit_yaw = wrapf(_cam_orbit_yaw - relative.x * 0.005 * camera_sensitivity, -PI, PI)
+	var pitch_delta := relative.y * 0.004 * camera_sensitivity
+	if camera_invert_y:
+		pitch_delta = -pitch_delta
+	_cam_orbit_pitch = clampf(_cam_orbit_pitch + pitch_delta, -0.22, 0.65)
+	_cam_idle = 0.0
+
+
+func _input(event: InputEvent) -> void:
+	# Hold the right mouse button and drag to look around while riding.
+	if controls_enabled and event is InputEventMouseMotion \
+			and (event as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_RIGHT:
+		apply_camera_look((event as InputEventMouseMotion).relative)
 func launch_hop(strength: float) -> void:
 	# Small, safe air time off a bump lip (MUD-165). Floor snap is paused
 	# so the bike actually leaves the ground, restored on landing.
@@ -770,8 +811,6 @@ func launch_hop(strength: float) -> void:
 	floor_snap_length = 0.0
 	_was_airborne = true
 	hop_count += 1
-
-
 func _land() -> void:
 	_was_airborne = false
 	_squash = 1.0
