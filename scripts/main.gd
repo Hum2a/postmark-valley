@@ -30,6 +30,7 @@ const DisplayHandlingScript := preload("res://scripts/display_handling.gd")
 const SteamDeckScript := preload("res://scripts/steam_deck.gd")
 const SteamManagerScript := preload("res://scripts/steam_manager.gd")
 const AchievementsScript := preload("res://scripts/achievements.gd")
+const SaveCloudScript := preload("res://scripts/save_cloud.gd")
 
 enum GameState { TITLE, PLAYING, PAUSED, SUMMARY }
 
@@ -1689,12 +1690,11 @@ func save_game() -> bool:
 		"bike_yaw": bike.rotation.y,
 		"stamps": stamps,
 	}
-	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if file == null:
+	# Timestamped, atomic, one backup deep: Steam Cloud-ready (#97).
+	if not SaveCloudScript.write_atomic(SAVE_PATH,
+			JSON.stringify(SaveCloudScript.stamp(state_data))):
 		push_error("Could not open save file for writing.")
 		return false
-	file.store_string(JSON.stringify(state_data))
-	file.close()
 	return true
 
 
@@ -1770,6 +1770,8 @@ func _autotest_tick() -> void:
 	match _autotest_step:
 		0:
 			_autotest_check(state == GameState.TITLE, "game starts on the title screen")
+			_autotest_check(SaveCloudScript.self_test().is_empty(),
+				"cloud-ready saves: stamp, atomic write, backup, conflict rule (#97)")
 			_autotest_check(achievements.self_test().is_empty(),
 				"achievements: 18 defined, unlock + offline queue (#95)")
 			_autotest_check(steam.self_test().is_empty(),
