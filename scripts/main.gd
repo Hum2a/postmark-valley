@@ -22,6 +22,7 @@ const InputBindingsScript := preload("res://scripts/input_bindings.gd")
 const MenuFocusScript := preload("res://scripts/menu_focus.gd")
 const MapScreenScript := preload("res://scripts/map_screen.gd")
 const JournalScript := preload("res://scripts/journal.gd")
+const AccessibilityScript := preload("res://scripts/accessibility.gd")
 
 enum GameState { TITLE, PLAYING, PAUSED, SUMMARY }
 
@@ -136,6 +137,7 @@ func _ready() -> void:
 	_apply_graphics_settings()
 	_hud_hidden = bool(settings.get("hud_hidden", false))
 	_apply_camera_settings()
+	_apply_accessibility()
 	season_manager.season_changed.connect(_on_season_changed)
 	delivery_manager.parcels_picked_up.connect(_on_parcels_picked_up)
 	delivery_manager.parcel_delivered.connect(_on_parcel_delivered)
@@ -257,6 +259,9 @@ func _input(event: InputEvent) -> void:
 					_close_map()
 				else:
 					_open_map()
+			elif event.is_action_pressed("pedal_forward") and bool(_accessibility().get("pedal_toggle", false)):
+				_auto_pedal = not _auto_pedal
+				_toast("Auto-pedal on" if _auto_pedal else "Auto-pedal off")
 			elif event.is_action_pressed("open_journal"):
 				if _journal_open:
 					_close_journal()
@@ -525,6 +530,7 @@ func _on_parcels_picked_up(_count: int) -> void:
 
 func _on_parcel_delivered(home_id: String, _delivered: int, _total: int) -> void:
 	# One stamp per delivery for the journal album (#66).
+	_subtitle("[parcel delivered to %s]" % delivery_manager.home_name(home_id))
 	stamps.append({"home": delivery_manager.home_name(home_id),
 		"day": day_cycle.day, "season": season_manager.season_name()})
 	_refresh_markers()
@@ -546,6 +552,7 @@ func _on_season_changed(_new_season: int) -> void:
 
 func _on_bell() -> void:
 	audio.play("bell")
+	_subtitle("[bell rings]")
 	# Villagers look up when the bell rings nearby.
 	for person_id in village["npcs"].keys():
 		var npc: Dictionary = village["npcs"][person_id]
@@ -737,6 +744,12 @@ func _update_sky_and_lamps(delta: float = 1.0 / 60.0) -> void:
 
 func _process(delta: float) -> void:
 	_elapsed += delta
+	if _subtitle_timer > 0.0:
+		_subtitle_timer -= delta
+		if _subtitle_timer <= 0.0 and _subtitle_label:
+			_subtitle_label.visible = false
+	if _auto_pedal and state == GameState.PLAYING:
+		Input.action_press("pedal_forward")
 	if state == GameState.TITLE and _title_camera:
 		_update_title_camera(delta)
 	_update_sky_and_lamps(delta)
@@ -1306,6 +1319,7 @@ func _build_settings() -> void:
 	_build_audio_rows(_settings_box)
 	_build_camera_rows(_settings_box)
 	_build_controls_rows(_settings_box)
+	_build_accessibility_rows(_settings_box)
 	_make_button(box, "Back", func() -> void: _close_settings())
 
 
@@ -1712,6 +1726,9 @@ func _autotest_tick() -> void:
 	match _autotest_step:
 		0:
 			_autotest_check(state == GameState.TITLE, "game starts on the title screen")
+			_autotest_check(AccessibilityScript.self_test().is_empty()
+				and _subtitle_label != null,
+				"accessibility options + subtitles present (#69)")
 			_autotest_check(JournalScript.self_test().is_empty()
 				and _journal_panel != null,
 				"journal: quests/people/stamps pages build (#66)")
@@ -2299,3 +2316,76 @@ func _close_journal() -> void:
 	if state == GameState.PLAYING and not _dialogue_open:
 		bike.set("controls_enabled", true)
 	audio.play("ui_back")
+
+
+# --- accessibility (#69) -------------------------------------------------------
+
+var _subtitle_label: Label
+var _subtitle_timer: float = 0.0
+var _auto_pedal: bool = false
+
+
+func _accessibility() -> Dictionary:
+	return AccessibilityScript.merged(settings.get("accessibility", {}))
+
+
+func _set_accessibility(key: String, value: Variant) -> void:
+	var options := _accessibility()
+	options[key] = value
+	settings["accessibility"] = options
+	_save_settings()
+	_apply_accessibility()
+
+
+func _apply_accessibility() -> void:
+	var options := _accessibility()
+	if bike:
+		bike.set("reduce_motion", bool(options["reduce_motion"]))
+	if DisplayServer.get_name() != "headless":
+		get_window().content_scale_factor = float(options["text_scale"])
+	if _compass_label:
+		# Colour-blind-safe compass: blue instead of gold; the arrow shape
+		# and objective words already carry the meaning.
+		_compass_label.add_theme_color_override("font_color",
+			Color(0.35, 0.65, 1.0) if bool(options["colourblind_safe"])
+			else Color(1.0, 0.82, 0.35))
+
+
+func _build_accessibility_rows(box: VBoxContainer) -> void:
+	_subtitle("")  # create the caption label up front
+	_subtitle_label.visible = false
+	_subtitle_timer = 0.0
+	var heading := _make_label(box, "Accessibility", 22, Color(0.45, 0.16, 0.14))
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var options := _accessibility()
+	_settings_row(box, "Text size", AccessibilityScript.TEXT_SCALE_NAMES,
+		AccessibilityScript.TEXT_SCALES.find(float(options["text_scale"])),
+		func(i: int) -> void: _set_accessibility("text_scale",
+			AccessibilityScript.TEXT_SCALES[i]))
+	for entry in [["colourblind_safe", "Colour-blind-safe markers"],
+			["reduce_motion", "Reduce motion (no FOV kick/shake)"],
+			["subtitles", "Subtitles for sounds"],
+			["pedal_toggle", "Toggle pedalling (tap W)"]]:
+		var key: String = entry[0]
+		var check := CheckBox.new()
+		check.text = entry[1]
+		check.set_pressed_no_signal(bool(options[key]))
+		check.toggled.connect(func(on: bool) -> void:
+			_set_accessibility(key, on))
+		box.add_child(check)
+
+
+func _subtitle(text: String) -> void:
+	if not bool(_accessibility().get("subtitles", true)):
+		return
+	if _subtitle_label == null:
+		_subtitle_label = _make_label(_hud, "", 19, Color(1, 1, 1))
+		_subtitle_label.theme = UiTheme
+		_subtitle_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+		_subtitle_label.offset_left = -320
+		_subtitle_label.offset_right = 320
+		_subtitle_label.offset_top = -64
+		_subtitle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_subtitle_label.text = text
+	_subtitle_label.visible = true
+	_subtitle_timer = 2.5
