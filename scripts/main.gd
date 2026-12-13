@@ -374,7 +374,8 @@ func objective() -> Dictionary:
 			best_dist = dist
 			best_id = home_id
 	if best_id != "":
-		return {"text": "Deliver to %s (%s) — %d left" % [
+		return {"text": "Deliver %s to %s (%s) — %d left" % [
+			delivery_manager.mail_display(best_id),
 			delivery_manager.home_name(best_id), delivery_manager.resident_name(best_id),
 			delivery_manager.remaining_targets().size()],
 			"position": village["delivery_points"][best_id]}
@@ -507,7 +508,7 @@ func _refresh_markers() -> void:
 		(markers[home_id] as Node3D).visible = show
 	var pickup_marker: Node3D = village["pickup_marker"]
 	pickup_marker.visible = delivery_manager.can_pick_up() or delivery_manager.is_round_complete()
-	bike.call("set_parcels", delivery_manager.parcels_in_satchel)
+	bike.call("set_mail_items", delivery_manager.satchel_mail(), delivery_manager.MAIL_TYPES)
 
 
 # --- seasons, light, weather dressing -------------------------------------------
@@ -864,10 +865,10 @@ func _animate_world(delta: float) -> void:
 func _update_bike_speed_multiplier() -> void:
 	var hill_centre: Vector3 = village["hill_centre"]
 	var radius: float = village["hill_radius"]
+	var mult: float = delivery_manager.mail_speed_multiplier()
 	if bike.global_position.distance_to(hill_centre) < radius:
-		bike.set("speed_multiplier", season_manager.route_speed_multiplier("hill_path"))
-	else:
-		bike.set("speed_multiplier", 1.0)
+		mult *= season_manager.route_speed_multiplier("hill_path")
+	bike.set("speed_multiplier", mult)
 
 
 # --- HUD & menus -------------------------------------------------------------------
@@ -1124,9 +1125,9 @@ func _update_hud() -> void:
 	_status_panel.visible = hud_visible
 	_objective_panel.visible = hud_visible
 	_hint_label.visible = hud_visible
-	_status_label.text = "%s  •  %s  •  %s\nParcels: %d  •  Delivered: %d/%d\nTrust: %d  •  %s km/h" % [
+	_status_label.text = "%s  •  %s  •  %s\n%s  •  Delivered: %d/%d\nTrust: %d  •  %s km/h" % [
 		day_cycle.calendar_text(), day_cycle.time_string(), season_manager.season_name(),
-		delivery_manager.parcels_in_satchel, delivery_manager.delivered_count(),
+		delivery_manager.satchel_summary(), delivery_manager.delivered_count(),
 		delivery_manager.PARCELS_PER_DAY, delivery_manager.trust,
 		str(int(round(bike.call("speed_kmh"))))]
 	var obj := objective()
@@ -1252,7 +1253,7 @@ func _autotest_tick() -> void:
 			_teleport_bike(village["pickup_point"])
 			_interact()
 			_autotest_check(delivery_manager.parcels_in_satchel == 3, "pickup via interact gives 3 parcels")
-			_autotest_check(objective()["text"].contains("Deliver to"), "objective switches to delivery")
+			_autotest_check(objective()["text"].contains("Deliver") and objective()["text"].contains("to "), "objective switches to delivery")
 		2:
 			_teleport_bike(village["delivery_points"][targets[0]])
 			_interact()
@@ -1392,6 +1393,18 @@ func _autotest_tick() -> void:
 				and season_manager.current_season == 1
 				and not season_manager.apply_schedule_for_day(4),
 				"season turns overnight only on schedule days")
+			# MUD-186: mail types.
+			_autotest_check(delivery_manager.MAIL_TYPES.size() >= 5
+				and delivery_manager.mail_types_today().size() >= 3,
+				"at least 3 mail types used in today's round")
+			var saved_mail: Dictionary = delivery_manager.todays_mail.duplicate()
+			delivery_manager.todays_mail[delivery_manager.todays_targets[0]] = "bulky"
+			delivery_manager.picked_up_today = true
+			delivery_manager.delivered[delivery_manager.todays_targets[0]] = false
+			_autotest_check(delivery_manager.mail_speed_multiplier() < 1.0
+				and delivery_manager.satchel_summary().contains("Bulky"),
+				"bulky mail slows the bike and shows in the satchel")
+			delivery_manager.todays_mail = saved_mail
 			_autotest_step = 12
 			_feel_state = 0
 			return

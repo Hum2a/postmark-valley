@@ -26,6 +26,67 @@ var trust: int = 0
 var total_delivered_ever: int = 0
 var garden_shortcut_open: bool = false
 var picked_up_today: bool = false
+# Mail types (MUD-186), loaded from data/mail_types.json.
+var MAIL_TYPES: Dictionary = _load_mail_types()
+var todays_mail: Dictionary = {}  # home_id -> mail type id
+var current_day: int = 1
+
+static func _load_mail_types() -> Dictionary:
+	var file := FileAccess.open("res://data/mail_types.json", FileAccess.READ)
+	if file == null:
+		push_error("Mail type data missing")
+		return {}
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	file.close()
+	return parsed if typeof(parsed) == TYPE_DICTIONARY else {}
+
+func mail_type_for(home_id: String) -> String:
+	return str(todays_mail.get(home_id, "parcel"))
+
+func mail_display(home_id: String) -> String:
+	var info: Dictionary = MAIL_TYPES.get(mail_type_for(home_id), {})
+	return "%s %s" % [str(info.get("icon", "▦")), str(info.get("display_name", "Parcel"))]
+
+func mail_types_today() -> Array:
+	var types: Array = []
+	for home_id in todays_targets:
+		if not types.has(mail_type_for(home_id)):
+			types.append(mail_type_for(home_id))
+	return types
+
+# What's physically in the satchel right now (picked up, not yet delivered).
+func satchel_mail() -> Array:
+	var items: Array = []
+	if not picked_up_today:
+		return items
+	for home_id in todays_targets:
+		if not delivered.get(home_id, false):
+			items.append({"home_id": home_id, "type": mail_type_for(home_id)})
+	return items
+
+func satchel_summary() -> String:
+	var items := satchel_mail()
+	if items.is_empty():
+		return "Satchel empty"
+	var parts: Array[String] = []
+	for item in items:
+		parts.append(mail_display(item["home_id"]))
+	return "Satchel: " + ", ".join(parts)
+
+# Bulky mail slows the bike a touch; fragile only wobbles, never breaks.
+func mail_speed_multiplier() -> float:
+	var mult := 1.0
+	for item in satchel_mail():
+		var info: Dictionary = MAIL_TYPES.get(item["type"], {})
+		mult = minf(mult, float(info.get("speed_multiplier", 1.0)))
+	return mult
+
+func satchel_wobble() -> float:
+	var wobble := 0.0
+	for item in satchel_mail():
+		var info: Dictionary = MAIL_TYPES.get(item["type"], {})
+		wobble = maxf(wobble, float(info.get("wobble", 0.0)))
+	return wobble
 
 
 func _ready() -> void:
@@ -43,7 +104,16 @@ func targets_for_day(day: int) -> Array[String]:
 
 
 func start_day(day: int) -> void:
+	current_day = day
 	todays_targets = targets_for_day(day)
+	todays_mail.clear()
+	var cycle: Array[String] = ["letter", "parcel", "fragile", "bulky", "story"]
+	for i in todays_targets.size():
+		# Final day always carries a story letter to the first stop.
+		if day >= 7 and i == 0:
+			todays_mail[todays_targets[i]] = "story"
+		else:
+			todays_mail[todays_targets[i]] = cycle[(day - 1 + i) % cycle.size()]
 	delivered.clear()
 	for home_id in todays_targets:
 		delivered[home_id] = false
@@ -132,6 +202,8 @@ func state_dict() -> Dictionary:
 		"total_delivered_ever": total_delivered_ever,
 		"garden_shortcut_open": garden_shortcut_open,
 		"picked_up_today": picked_up_today,
+		"todays_mail": todays_mail.duplicate(),
+		"current_day": current_day,
 	}
 
 
@@ -148,6 +220,12 @@ func load_state_dict(state: Dictionary) -> void:
 			todays_targets.append(str(home_id))
 	if todays_targets.size() != PARCELS_PER_DAY:
 		todays_targets = targets_for_day(1)
+	current_day = int(state.get("current_day", current_day))
+	var saved_mail: Dictionary = state.get("todays_mail", {})
+	todays_mail.clear()
+	for home_id in todays_targets:
+		var t := str(saved_mail.get(home_id, "parcel"))
+		todays_mail[home_id] = t if MAIL_TYPES.has(t) else "parcel"
 	var saved: Dictionary = state.get("delivered", {})
 	delivered.clear()
 	for home_id in todays_targets:
