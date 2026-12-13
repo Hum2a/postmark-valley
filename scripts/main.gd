@@ -76,6 +76,11 @@ var _bus_sliders: Dictionary = {}
 var _clock_panel: PanelContainer
 var _clock_label: Label
 var _hud_hidden: bool = false
+var _dialogue_portrait: Label
+var _dialogue_full_text: String = ""
+var _dialogue_chars: float = 0.0
+const DIALOGUE_COLOURS: Dictionary = {"mabel": Color(0.72, 0.35, 0.45),
+	"tom": Color(0.35, 0.5, 0.38), "priya": Color(0.85, 0.55, 0.2)}
 var _round_started_at: float = 0.0
 var _elapsed: float = 0.0
 var _gate_angle: float = 0.0
@@ -401,6 +406,11 @@ func _nearest_interactable() -> Dictionary:
 
 func _interact() -> void:
 	if _dialogue_open:
+		if _dialogue_text.visible_characters >= 0 and _dialogue_text.visible_characters < _dialogue_full_text.length():
+			_dialogue_chars = _dialogue_full_text.length()
+			_dialogue_text.visible_characters = -1
+			audio.stop_voice()
+			return
 		_close_dialogue()
 		return
 	var target := _nearest_interactable()
@@ -434,8 +444,14 @@ func _interact() -> void:
 func _open_dialogue(person_id: String) -> void:
 	_dialogue_open = true
 	_dialogue_name.text = dialogue.person_name(person_id)
-	_dialogue_text.text = dialogue.next_line(person_id, delivery_manager.garden_shortcut_open)
-	audio.play_voice(person_id, _dialogue_text.text)
+	_dialogue_portrait.text = _dialogue_name.text.left(1)
+	_dialogue_portrait.add_theme_stylebox_override("normal",
+		_style(DIALOGUE_COLOURS.get(person_id, Color(0.5, 0.45, 0.4)), 36))
+	_dialogue_full_text = dialogue.next_line(person_id, delivery_manager.garden_shortcut_open)
+	_dialogue_text.text = _dialogue_full_text
+	_dialogue_chars = 0.0
+	_dialogue_text.visible_characters = 0
+	audio.play_voice(person_id, _dialogue_full_text)
 	_show_panel(_dialogue_panel, true)
 	bike.set("controls_enabled", false)
 	audio.play("ui_page")
@@ -667,6 +683,11 @@ func _process(delta: float) -> void:
 	if state == GameState.TITLE and _title_camera:
 		_update_title_camera(delta)
 	_update_sky_and_lamps(delta)
+	if _dialogue_open and _dialogue_text.visible_characters >= 0 \
+			and _dialogue_text.visible_characters < _dialogue_full_text.length():
+		_dialogue_chars += delta * 45.0
+		_dialogue_text.visible_characters = mini(
+			int(_dialogue_chars), _dialogue_full_text.length())
 	audio.set_daypart(day_cycle.time_of_day)
 	audio.update_ambience(season_manager.current_season, day_cycle.time_of_day, bike.global_position)
 	if state == GameState.PLAYING:
@@ -1082,12 +1103,20 @@ func _setup_ui() -> void:
 	dialogue_dim.custom_minimum_size = Vector2(760, 0)
 	dialogue_dim.add_theme_stylebox_override("panel", _style(Color(0.98, 0.95, 0.88, 0.97), 16))
 	_hud.add_child(dialogue_dim)
+	var dialogue_row := HBoxContainer.new()
+	dialogue_row.add_theme_constant_override("separation", 16)
+	dialogue_dim.add_child(dialogue_row)
+	_dialogue_portrait = _make_label(dialogue_row, "?", 34, Color(1, 0.98, 0.94))
+	_dialogue_portrait.custom_minimum_size = Vector2(72, 72)
+	_dialogue_portrait.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_dialogue_portrait.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var dialogue_box := VBoxContainer.new()
-	dialogue_dim.add_child(dialogue_box)
+	dialogue_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dialogue_row.add_child(dialogue_box)
 	_dialogue_name = _make_label(dialogue_box, "", 22, Color(0.45, 0.16, 0.14))
 	_dialogue_text = _make_label(dialogue_box, "", 24, Color(0.2, 0.17, 0.14))
 	_dialogue_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var dialogue_hint := _make_label(dialogue_box, "E — close", 15, Color(0.45, 0.4, 0.35))
+	var dialogue_hint := _make_label(dialogue_box, "E — skip / close", 15, Color(0.45, 0.4, 0.35))
 	dialogue_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_dialogue_panel = dialogue_dim
 	_dialogue_panel.visible = false
@@ -1670,6 +1699,15 @@ func _autotest_tick() -> void:
 			_autotest_check(_status_label.text.contains("Satchel")
 				and _clock_label.text.contains("Day"),
 				"HUD shows satchel pips and clock/season chip")
+			_open_dialogue("mabel")
+			_autotest_check(_dialogue_portrait.text == "M"
+				and _dialogue_text.visible_characters == 0,
+				"dialogue portrait medallion + typewriter starts")
+			_interact()
+			_autotest_check(_dialogue_text.visible_characters == -1,
+				"E skips typewriter to full line")
+			_interact()
+			_autotest_check(not _dialogue_open, "E again closes dialogue")
 		1:
 			_teleport_bike(village["pickup_point"])
 			_interact()
@@ -1707,7 +1745,8 @@ func _autotest_tick() -> void:
 			_teleport_bike(village["npcs"]["mabel"]["position"] + Vector3(1.5, 0, 1.5))
 			_interact()
 			_autotest_check(_dialogue_open and not bike.controls_enabled, "chat opens and parks the bike")
-			_interact()
+			_interact()  # skip typewriter
+			_interact()  # close
 			_autotest_check(not _dialogue_open and bike.controls_enabled, "chat closes and frees the bike")
 			# Pause and resume.
 			_set_paused(true)
