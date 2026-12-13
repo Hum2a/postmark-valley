@@ -1890,6 +1890,13 @@ func _autotest_tick() -> void:
 			_autotest_check(FileAccess.file_exists("res://docs/art-direction.md")
 				and FileAccess.file_exists("res://docs/images/winter-pond.jpg"),
 				"art direction sheet and season screenshots exist")
+			# MUD-204: layout readability and routes.
+			_autotest_check(village["route_signs"].size() >= 4
+				and village["flood_markers"] == 3,
+				"season routes signposted with flood markers")
+			_autotest_check(village["reserved_plots"].size() + delivery_manager.HOME_IDS.size() >= 12
+				and FileAccess.file_exists("res://docs/images/village-layout.jpg"),
+				"reserved plots give room for 12-15 homes, layout image in docs")
 			# Ray from the post office door into the building must be blocked;
 			# a ray across the open green must be clear.
 			var blocked := float(bike.call("camera_clearance_frac",
