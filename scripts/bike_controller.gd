@@ -90,6 +90,11 @@ var _distance: float = 0.0
 var _camera_collision_frac: float = 1.0
 var _camera_look: Vector3 = Vector3(0, 1.15, 0)
 var _bell_shake: float = 0.0
+# Speed sensation (MUD-154). reduce_motion is the hook for the U15 setting.
+var reduce_motion: bool = false
+var _wind_streaks: CanvasLayer
+var _streak_lines: Array[ColorRect] = []
+var wind_amount: float = 0.0  # 0 below 70% top speed, 1 flat-out
 
 const WHEEL_RADIUS: float = 0.35
 
@@ -109,6 +114,7 @@ func _ready() -> void:
 	_build_visual()
 	_build_camera()
 	snap_camera_behind()
+	_build_wind_streaks()
 
 
 func _build_collision() -> void:
@@ -609,6 +615,11 @@ func _apply_camera_pose(blend: float, delta: float = 1.0 / 60.0) -> void:
 	var dist := lerpf(camera_distance, camera_distance_at_speed, speed_feel)
 	var height := lerpf(camera_height, camera_height_at_speed, speed_feel)
 	var target := Vector3(0.0, height, dist)
+	if wind_amount > 0.0 and not reduce_motion:
+		# Tiny high-frequency wobble, only flat-out. Cosy, not an earthquake.
+		var tsec := float(Engine.get_physics_frames()) / 60.0
+		target.x += sin(tsec * 31.0) * 0.02 * wind_amount
+		target.y += cos(tsec * 37.0) * 0.015 * wind_amount
 	# Camera collision: pull in rather than clipping through a cottage wall.
 	if is_inside_tree() and _cam_rig:
 		var desired: Vector3 = _cam_rig.to_global(target)
@@ -660,3 +671,44 @@ func speed_kmh() -> float:
 	# Show the speed you are actually moving, not the speed the pedals are asking for.
 	# Bonking a wall then reads as 0 km/h instead of a stuck "50".
 	return Vector2(velocity.x, velocity.z).length() * 3.6
+
+# --- speed sensation: wind streaks -------------------------------------------
+
+func speed_wind_amount() -> float:
+	# 0 until ~70% of top speed, then ramps to 1 flat-out.
+	var ratio := clampf(absf(speed) / maxf(max_speed, 0.1), 0.0, 1.0)
+	return clampf((ratio - 0.7) / 0.3, 0.0, 1.0)
+
+
+func _build_wind_streaks() -> void:
+	_wind_streaks = CanvasLayer.new()
+	_wind_streaks.name = "WindStreaks"
+	_wind_streaks.layer = 5
+	add_child(_wind_streaks)
+	# Faint streaks hugging the left/right screen edges, streaming past.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 777
+	for i in 14:
+		var line := ColorRect.new()
+		line.color = Color(1, 1, 1, 0)
+		line.size = Vector2(rng.randf_range(50.0, 130.0), 2.0)
+		line.set_meta("side", -1.0 if i % 2 == 0 else 1.0)
+		line.set_meta("y_frac", rng.randf())
+		line.set_meta("phase", rng.randf())
+		_wind_streaks.add_child(line)
+		_streak_lines.append(line)
+
+
+func _process(delta: float) -> void:
+	wind_amount = speed_wind_amount()
+	if reduce_motion:
+		wind_amount = 0.0
+	var view := get_viewport().get_visible_rect().size
+	var tsec := float(Time.get_ticks_msec()) / 1000.0
+	for line in _streak_lines:
+		var side := float(line.get_meta("side"))
+		var cycle := fmod(tsec * (0.7 + wind_amount) + float(line.get_meta("phase")), 1.0)
+		var edge_x := 10.0 if side < 0.0 else view.x - 10.0 - line.size.x
+		line.position = Vector2(edge_x + side * cycle * 26.0,
+			float(line.get_meta("y_frac")) * view.y)
+		line.color.a = wind_amount * 0.16 * sin(PI * cycle)
