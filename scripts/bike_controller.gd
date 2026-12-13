@@ -168,7 +168,7 @@ func _build_visual() -> void:
 	_front_assembly.add_child(_basket)
 	_add_box(_basket, Vector3(0.62, 0.4, 0.44), Vector3(0, 0, 0), Color(0.5, 0.38, 0.24))
 	_add_box(_basket, Vector3(0.68, 0.09, 0.5), Vector3(0, 0.22, 0), Color(0.6, 0.45, 0.28))
-	for i in 3:
+	for i in 6:
 		var parcel := _add_box(_basket, Vector3(0.4, 0.3, 0.34),
 			Vector3(-0.14 + float(i) * 0.14, 0.3 + float(i % 2) * 0.1, 0),
 			Color(0.8, 0.62, 0.4))

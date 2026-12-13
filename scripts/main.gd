@@ -377,7 +377,7 @@ func objective() -> Dictionary:
 		return {"text": "Round done! Return to the post office",
 			"position": village["pickup_point"]}
 	if delivery_manager.can_pick_up():
-		return {"text": "Pick up %d parcels at the post office" % delivery_manager.PARCELS_PER_DAY,
+		return {"text": "Pick up %d parcels at the post office" % delivery_manager.parcels_total(),
 			"position": village["pickup_point"]}
 	var best_id := ""
 	var best_dist := INF
@@ -1242,7 +1242,7 @@ func _update_hud() -> void:
 	_status_label.text = "%s  •  %s  •  %s\n%s  •  Delivered: %d/%d\nTrust: %d  •  %s km/h" % [
 		day_cycle.calendar_text(), day_cycle.time_string(), season_manager.season_name(),
 		delivery_manager.satchel_summary(), delivery_manager.delivered_count(),
-		delivery_manager.PARCELS_PER_DAY, delivery_manager.trust,
+		delivery_manager.parcels_total(), delivery_manager.trust,
 		str(int(round(bike.call("speed_kmh"))))]
 	var obj := objective()
 	var target_pos: Vector3 = obj["position"]
@@ -1537,6 +1537,15 @@ func _autotest_tick() -> void:
 			_close_sorting()
 			_autotest_check(sorting_done_today and not _sorting_panel.visible,
 				"sorting: skip closes panel and feeds the round")
+			# MUD-188: round generator v2.
+			_autotest_check(delivery_manager.round_size_for_day(1) == 3
+				and delivery_manager.round_size_for_day(7) == mini(6, delivery_manager.HOME_IDS.size())
+				and delivery_manager.estimated_round_minutes(1) >= 8,
+				"round ramp grows gently over the week")
+			_autotest_check(delivery_manager.targets_for_day(4) == delivery_manager.targets_for_day(4)
+				and delivery_manager.targets_for_day(7).has("rose_cottage")
+				and delivery_manager.targets_for_day(4).has("orchard_cottage"),
+				"rounds deterministic per day, story deliveries always included")
 			_autotest_step = 12
 			_feel_state = 0
 			return
