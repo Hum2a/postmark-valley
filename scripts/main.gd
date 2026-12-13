@@ -290,13 +290,13 @@ func _set_paused(paused: bool) -> void:
 		bike.set("controls_enabled", false)
 		day_cycle.set("paused", true)
 		_sync_audio_controls()
-		audio.play("click")
+		audio.play("ui_open")
 	elif not paused and state == GameState.PAUSED:
 		state = GameState.PLAYING
 		_show_panel(_pause_panel, false)
 		bike.set("controls_enabled", not _dialogue_open)
 		day_cycle.set("paused", false)
-		audio.play("click")
+		audio.play("ui_back")
 
 
 func _show_summary() -> void:
@@ -386,7 +386,7 @@ func _interact() -> void:
 		"deliver":
 			var home_id: String = target["id"]
 			if delivery_manager.deliver(home_id):
-				audio.play("deliver")
+				audio.play("delivery_jingle")
 				if delivery_manager.total_delivered_ever == 1:
 					_toast("Delivered to %s! Mabel has opened the garden gate for you." %
 						delivery_manager.home_name(home_id))
@@ -407,7 +407,7 @@ func _open_dialogue(person_id: String) -> void:
 	_dialogue_text.text = dialogue.next_line(person_id, delivery_manager.garden_shortcut_open)
 	_show_panel(_dialogue_panel, true)
 	bike.set("controls_enabled", false)
-	audio.play("click")
+	audio.play("ui_page")
 
 
 func _close_dialogue() -> void:
@@ -865,8 +865,10 @@ func _make_button(parent: Control, text: String, callable: Callable) -> Button:
 	button.text = text
 	button.custom_minimum_size = Vector2(300, 48)
 	# Colours/styles come from assets/ui/theme.tres.
+	button.mouse_entered.connect(func() -> void: audio.play("ui_hover"))
+	button.focus_entered.connect(func() -> void: audio.play("ui_hover"))
 	button.pressed.connect(func() -> void:
-		audio.play("click")
+		audio.play("ui_select")
 		callable.call())
 	parent.add_child(button)
 	return button
@@ -1237,6 +1239,11 @@ func _autotest_tick() -> void:
 			_autotest_check(audio.ambience_targets["birds"] == 0.0
 				and audio.ambience_targets["river"] < 0.2,
 				"winter far from river: no birds, river quiet")
+			for ui_sound in ["ui_hover", "ui_select", "ui_back", "ui_open",
+					"ui_page", "delivery_jingle"]:
+				_autotest_check(audio._streams.has(ui_sound)
+					and audio.SOUND_BUS[ui_sound] == "UI",
+					"UI sound on UI bus: " + ui_sound)
 		1:
 			_teleport_bike(village["pickup_point"])
 			_interact()
