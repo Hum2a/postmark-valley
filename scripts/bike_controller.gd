@@ -8,6 +8,7 @@ extends CharacterBody3D
 class_name BikeController
 
 signal bell_rung
+signal bonked(strength: float)
 signal freewheel_tick
 
 ## Top speed in metres per second. 14 is about 50 km/h — brisk, not a car.
@@ -627,11 +628,18 @@ func _apply_slope(delta: float) -> void:
 	speed += going_down * pull * tilt.length() * delta
 
 
+var _bonk_cooldown: float = 0.0
+
+
 func _scrub_speed_on_wall(delta: float) -> void:
+	_bonk_cooldown = maxf(0.0, _bonk_cooldown - delta)
 	if not is_on_wall():
 		return
 	var horiz := Vector2(velocity.x, velocity.z).length()
 	if horiz < absf(speed) * 0.7:
+		if absf(speed) > 3.5 and _bonk_cooldown <= 0.0:
+			_bonk_cooldown = 0.6
+			bonked.emit(clampf(absf(speed) / maxf(max_speed, 0.1), 0.0, 1.0))
 		speed = move_toward(speed, 0.0, wall_scrub * delta)
 
 
