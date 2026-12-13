@@ -279,6 +279,7 @@ scripts/
 tools/
   screenshot_harness.gd    # renders PNG viewpoints of the real game
 docs/
+  test-plan.md                      # smoke test and full checklist for each build
   steam-cozy-game-decision-aid.md   # concept, twist options, Steam notes
   postman-vertical-slice-plan.md    # the original vertical-slice plan
 ```
