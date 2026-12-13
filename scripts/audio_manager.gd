@@ -20,6 +20,10 @@ var _ui_players: Array[AudioStreamPlayer] = []
 var _voice_players: Array[AudioStreamPlayer] = []
 
 var _music_player: AudioStreamPlayer
+var _music_player_b: AudioStreamPlayer
+var _music_tween: Tween
+var _night_amount: float = 0.0
+var _music_filter: AudioEffectLowPassFilter
 var _sfx_players: Array[AudioStreamPlayer] = []
 var _streams: Dictionary = {}
 
@@ -39,6 +43,11 @@ func _ready() -> void:
 	_music_player.stream = _streams["music"]
 	_music_player.bus = "Music"
 	add_child(_music_player)
+	_music_player_b = AudioStreamPlayer.new()
+	_music_player_b.bus = "Music"
+	_music_player_b.volume_db = -80.0
+	add_child(_music_player_b)
+	_ensure_music_filter()
 	for i in 6:
 		var p := AudioStreamPlayer.new()
 		p.bus = "SFX"
@@ -102,16 +111,66 @@ func set_music_theme(theme_name: String) -> void:
 			and _music_player.stream == music_stream(theme_name):
 		return
 	current_music_theme = theme_name if MUSIC_THEMES.has(theme_name) else "title"
-	if _music_player:
-		var was_playing: bool = _music_player.playing
-		_music_player.stream = music_stream(current_music_theme)
-		_streams["music"] = _music_player.stream
-		if was_playing:
-			_music_player.play()
+	if _music_player == null:
+		return
+	_streams["music"] = music_stream(current_music_theme)
+	if not _music_player.playing and not _music_player_b.playing:
+		_music_player.stream = _streams["music"]
+		return
+	# Crossfade: fade the idle player in, the current one out, then swap.
+	var incoming := _music_player_b
+	var outgoing := _music_player
+	incoming.stream = _streams["music"]
+	incoming.volume_db = -80.0
+	incoming.play()
+	if _music_tween and _music_tween.is_valid():
+		_music_tween.kill()
+	_music_tween = create_tween().set_parallel(true)
+	_music_tween.tween_property(incoming, "volume_db", _music_level_db(), 2.5)
+	_music_tween.tween_property(outgoing, "volume_db", -80.0, 2.5)
+	_music_tween.chain().tween_callback(outgoing.stop)
+	_music_player = incoming
+	_music_player_b = outgoing
+
+
+func _music_level_db() -> float:
+	return lerpf(0.0, -7.0, _night_amount)
+
+
+func _ensure_music_filter() -> void:
+	var idx := AudioServer.get_bus_index("Music")
+	if idx < 0:
+		return
+	for i in AudioServer.get_bus_effect_count(idx):
+		if AudioServer.get_bus_effect(idx, i) is AudioEffectLowPassFilter:
+			_music_filter = AudioServer.get_bus_effect(idx, i)
+			return
+	_music_filter = AudioEffectLowPassFilter.new()
+	_music_filter.cutoff_hz = 6500.0
+	AudioServer.add_bus_effect(idx, _music_filter)
+
+
+func set_daypart(hour: float) -> void:
+	# 0 = full day, 1 = deep night; smooth shoulders at dawn/dusk.
+	var night := 0.0
+	if hour < 5.5 or hour >= 20.0:
+		night = 1.0
+	elif hour < 7.5:
+		night = 1.0 - (hour - 5.5) / 2.0
+	elif hour >= 17.5:
+		night = (hour - 17.5) / 2.5
+	if absf(night - _night_amount) < 0.01:
+		return
+	_night_amount = clampf(night, 0.0, 1.0)
+	if _music_filter:
+		_music_filter.cutoff_hz = lerpf(6500.0, 1600.0, _night_amount)
+	if _music_player and _music_player.playing:
+		_music_player.volume_db = _music_level_db()
 
 
 func start_music() -> void:
 	if not _music_player.playing:
+		_music_player.volume_db = _music_level_db()
 		_music_player.play()
 
 
