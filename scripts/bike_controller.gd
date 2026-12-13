@@ -8,6 +8,7 @@ extends CharacterBody3D
 class_name BikeController
 
 signal bell_rung
+signal bonked(strength: float)
 signal freewheel_tick
 
 ## Top speed in metres per second. 14 is about 50 km/h — brisk, not a car.
@@ -94,6 +95,12 @@ var _distance: float = 0.0
 var _camera_collision_frac: float = 1.0
 var _camera_look: Vector3 = Vector3(0, 1.15, 0)
 var _bell_shake: float = 0.0
+var _wobble: float = 0.0  # rider wobble after a bonk, decays
+var _bonk_cooldown: float = 0.0
+var bonk_count: int = 0
+var _was_airborne: bool = false
+var _squash: float = 0.0
+var hop_count: int = 0
 var _downhill_factor: float = 0.0  # 0 flat/uphill, 1 steep downhill
 var _tick_timer: float = 0.0
 # Speed sensation (MUD-154). reduce_motion is the hook for the U15 setting.
@@ -538,7 +545,8 @@ func _physics_process(delta: float) -> void:
 	if is_on_floor():
 		bump += sin(_distance * 5.1) * 0.006 * clampf(absf(speed) / max_speed, 0.0, 1.0)
 	_suspension = lerpf(_suspension, bump, 1.0 - exp(-13.0 * visual_delta))
-	_bike_body.rotation.z = _lean
+	_wobble = move_toward(_wobble, 0.0, visual_delta * 1.6)
+	_bike_body.rotation.z = _lean + sin(_elapsed_bell() * 14.0) * 0.09 * _wobble
 	_bike_body.rotation.x = _pitch
 	_bike_body.position.y = _suspension
 	if _front_assembly:
@@ -596,9 +604,16 @@ func _physics_process(delta: float) -> void:
 
 	if not is_on_floor():
 		velocity.y -= 20.0 * delta
+		_was_airborne = true
 	else:
+		if _was_airborne:
+			_land()
 		# A little downward speed keeps the wheels stuck to the hill.
 		velocity.y = -1.5
+	_squash = move_toward(_squash, 0.0, delta * 5.0)
+	if _bike_body:
+		_bike_body.scale = Vector3(1.0 + 0.08 * _squash, 1.0 - 0.18 * _squash,
+			1.0 + 0.08 * _squash)
 
 	var forward: Vector3 = -global_transform.basis.z
 	velocity.x = forward.x * speed
@@ -627,12 +642,45 @@ func _apply_slope(delta: float) -> void:
 	speed += going_down * pull * tilt.length() * delta
 
 
+func collision_response(head_on: float, impact_speed: float) -> Dictionary:
+	# Pure helper (autotested): how a hit of this angle/speed should feel.
+	# head_on 1 = square into the wall, 0 = brushing past it.
+	var bounce := clampf(impact_speed * 0.18 * head_on, 0.0, 2.2)
+	var kept := clampf(1.0 - head_on * 0.85, 0.1, 1.0)
+	return {"bounce": bounce, "kept_fraction": kept,
+		"wobble": clampf(impact_speed / 10.0, 0.0, 1.0) * head_on}
+
+
 func _scrub_speed_on_wall(delta: float) -> void:
+	_bonk_cooldown = maxf(0.0, _bonk_cooldown - delta)
 	if not is_on_wall():
 		return
 	var horiz := Vector2(velocity.x, velocity.z).length()
-	if horiz < absf(speed) * 0.7:
-		speed = move_toward(speed, 0.0, wall_scrub * delta)
+	if horiz >= absf(speed) * 0.7:
+		return
+	# How square was the hit? Compare wall normal with travel direction.
+	var head_on := 0.5
+	var forward := -global_transform.basis.z
+	forward.y = 0.0
+	for i in get_slide_collision_count():
+		var normal := get_slide_collision(i).get_normal()
+		normal.y = 0.0
+		if normal.length() > 0.1 and forward.length() > 0.1:
+			head_on = maxf(head_on, clampf(-forward.normalized().dot(normal.normalized()), 0.0, 1.0))
+	var impact := absf(speed)
+	if impact > 3.0 and head_on > 0.45 and _bonk_cooldown <= 0.0:
+		# Soft bonk: small capped bounce-back, wobble, sound. No launch:
+		# bounce is horizontal-only and capped well below riding speed.
+		var response := collision_response(head_on, impact)
+		speed = -float(response["bounce"]) * signf(speed if speed != 0.0 else 1.0)
+		_wobble = float(response["wobble"])
+		_bonk_cooldown = 0.6
+		bonk_count += 1
+		bonked.emit(clampf(impact / maxf(max_speed, 0.1), 0.0, 1.0))
+	else:
+		# Glancing scrape: bleed speed in proportion to how square it is,
+		# so brushing a fence keeps most of your momentum.
+		speed = move_toward(speed, 0.0, wall_scrub * (0.25 + 0.75 * head_on) * delta)
 
 
 func _update_camera(delta: float) -> void:
@@ -715,6 +763,19 @@ func speed_kmh() -> float:
 	# Bonking a wall then reads as 0 km/h instead of a stuck "50".
 	return Vector2(velocity.x, velocity.z).length() * 3.6
 
+func launch_hop(strength: float) -> void:
+	# Small, safe air time off a bump lip (MUD-165). Floor snap is paused
+	# so the bike actually leaves the ground, restored on landing.
+	velocity.y = clampf(strength, 1.2, 3.2)
+	floor_snap_length = 0.0
+	_was_airborne = true
+	hop_count += 1
+
+
+func _land() -> void:
+	_was_airborne = false
+	_squash = 1.0
+	floor_snap_length = floor_snap
 func downhill_cap() -> float:
 	# Normal top speed on the flat; gravity may add up to downhill_bonus.
 	return max_speed * speed_multiplier + downhill_bonus * _downhill_factor

@@ -59,6 +59,7 @@ var _round_started_at: float = 0.0
 var _elapsed: float = 0.0
 var _gate_angle: float = 0.0
 var _late_warned_day: int = -1
+var _hop_cooldown: float = 0.0
 var delivery_fx_count: int = 0
 
 var _autotest: bool = false
@@ -101,6 +102,7 @@ func _ready() -> void:
 	delivery_manager.all_delivered.connect(_on_all_delivered)
 	delivery_manager.trust_unlocked.connect(_on_trust_unlocked)
 	bike.bell_rung.connect(_on_bell)
+	bike.bonked.connect(func(_strength: float) -> void: audio.play("thud"))
 	bike.freewheel_tick.connect(func() -> void: audio.play("tick"))
 	_apply_season()
 	_refresh_markers()
@@ -680,6 +682,15 @@ func _process(delta: float) -> void:
 	_elapsed += delta
 	_update_sky_and_lamps(delta)
 	_update_bike_speed_multiplier()
+	_hop_cooldown = maxf(0.0, _hop_cooldown - delta)
+	if _hop_cooldown <= 0.0 and bike.is_on_floor() and absf(float(bike.get("speed"))) > 4.5:
+		for spot in village.get("bump_spots", []):
+			var flat := Vector2(bike.global_position.x - spot.x,
+				bike.global_position.z - spot.z)
+			if flat.length() < 1.5:
+				bike.call("launch_hop", absf(float(bike.get("speed"))) * 0.2)
+				_hop_cooldown = 1.2
+				break
 	audio.call("set_wind", float(bike.get("wind_amount")))
 	_animate_world(delta)
 	_update_hud()
@@ -1305,6 +1316,20 @@ func _autotest_tick() -> void:
 			season_manager.set_season(SeasonManagerScript.Season.SUMMER)
 			_autotest_check((village["flowers"][0] as Node3D).visible, "flowers return in summer")
 		11:
+			var head_on: Dictionary = bike.call("collision_response", 1.0, 12.0)
+			_autotest_check(float(head_on["bounce"]) > 0.5 and float(head_on["bounce"]) <= 2.2,
+				"head-on hit bounces back a little, capped (%.2f)" % float(head_on["bounce"]))
+			var glance: Dictionary = bike.call("collision_response", 0.1, 12.0)
+			_autotest_check(float(glance["kept_fraction"]) > 0.85,
+				"glancing hit keeps most speed")
+			_autotest_check((village["bump_spots"] as Array).size() == 3,
+				"three gentle bump spots in the village")
+			bike.call("launch_hop", 2.4)
+			_autotest_check(bike.velocity.y > 1.0, "bump hop gives air time")
+			bike.call("_land")
+			_autotest_check(float(bike.get("_squash")) > 0.9,
+				"landing squash triggers")
+			bike.velocity = Vector3.ZERO
 			for action in ["pedal_forward", "pedal_back", "steer_left", "steer_right",
 					"brake", "interact", "bell", "pause_game", "respawn", "mute"]:
 				_autotest_check(action_has_joypad(action),
@@ -1413,6 +1438,9 @@ func _autotest_feel() -> void:
 				var p := bike.global_position
 				_autotest_check(p.z > -14.7 and p.y > -0.25,
 					"bike stops at the post office instead of passing through (pos %s)" % p)
+				_autotest_check(int(bike.get("bonk_count")) >= 1,
+					"riding into the post office bonks softly instead of dead-stopping")
+				Input.action_press("pedal_forward")
 				Input.action_release("pedal_forward")
 				Input.action_press("steer_right")
 				_feel_frame = Engine.get_physics_frames()
