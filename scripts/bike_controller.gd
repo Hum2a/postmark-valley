@@ -357,6 +357,23 @@ func set_parcels(count: int) -> void:
 		_basket_parcels[i].visible = i < count
 
 
+# Basket look per mail type (MUD-186): size/colour from the type data;
+# fragile items wobble gently in _physics_process via mail_wobble.
+var mail_wobble: float = 0.0
+
+func set_mail_items(items: Array, mail_types: Dictionary) -> void:
+	set_parcels(items.size())
+	mail_wobble = 0.0
+	for i in mini(items.size(), _basket_parcels.size()):
+		var info: Dictionary = mail_types.get(items[i].get("type", "parcel"), {})
+		var sc := float(info.get("basket_scale", 1.0))
+		_basket_parcels[i].scale = Vector3.ONE * sc
+		var col: Array = info.get("basket_colour", [0.8, 0.62, 0.4])
+		if col.size() == 3:
+			_basket_parcels[i].material_override = _mat(Color(col[0], col[1], col[2]))
+		mail_wobble = maxf(mail_wobble, float(info.get("wobble", 0.0)))
+
+
 func set_headlamp(on: bool) -> void:
 	_headlamp_target = 2.6 if on else 0.0
 
@@ -564,7 +581,8 @@ func _physics_process(delta: float) -> void:
 			1.0 - exp(-10.0 * visual_delta))
 	if _basket:
 		_basket.position.y = -0.13 + sin(_distance * 3.1) * 0.018 * clampf(absf(speed) / 5.0, 0.0, 1.0)
-		_basket.rotation.z = sin(_distance * 2.2) * 0.025 * clampf(absf(speed) / 6.0, 0.0, 1.0)
+		_basket.rotation.z = sin(_distance * 2.2) * 0.025 * clampf(absf(speed) / 6.0, 0.0, 1.0) \
+			+ sin(_distance * 7.0) * 0.05 * mail_wobble * clampf(absf(speed) / 5.0, 0.0, 1.0)
 	if _rider:
 		var effort := clampf(absf(pedal), 0.0, 1.0) * clampf(absf(speed) / 4.0, 0.0, 1.0)
 		_rider.position.y = sin(_pedal_angle * 2.0) * 0.018 * effort
