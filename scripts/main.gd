@@ -26,6 +26,7 @@ const AccessibilityScript := preload("res://scripts/accessibility.gd")
 const UiScalingScript := preload("res://scripts/ui_scaling.gd")
 const PhotoModeScript := preload("res://scripts/photo_mode.gd")
 const LodScript := preload("res://scripts/lod.gd")
+const DisplayHandlingScript := preload("res://scripts/display_handling.gd")
 
 enum GameState { TITLE, PLAYING, PAUSED, SUMMARY }
 
@@ -142,6 +143,7 @@ func _ready() -> void:
 	_hud_hidden = bool(settings.get("hud_hidden", false))
 	_apply_camera_settings()
 	_apply_accessibility()
+	_restore_window()
 	season_manager.season_changed.connect(_on_season_changed)
 	delivery_manager.parcels_picked_up.connect(_on_parcels_picked_up)
 	delivery_manager.parcel_delivered.connect(_on_parcel_delivered)
@@ -1341,6 +1343,7 @@ func _build_settings() -> void:
 	_build_camera_rows(_settings_box)
 	_build_controls_rows(_settings_box)
 	_build_accessibility_rows(_settings_box)
+	_build_display_rows(_settings_box)
 	_make_button(box, "Back", func() -> void: _close_settings())
 
 
@@ -1747,6 +1750,8 @@ func _autotest_tick() -> void:
 	match _autotest_step:
 		0:
 			_autotest_check(state == GameState.TITLE, "game starts on the title screen")
+			_autotest_check(DisplayHandlingScript.self_test().is_empty(),
+				"display handling: auto-pause rule + window clamp (#82)")
 			_autotest_check(LodScript.self_test(get_node("Village")).is_empty(),
 				"LOD visibility ranges applied to props, landmarks exempt (#78)")
 			_autotest_check(PhotoModeScript.self_test().is_empty(),
@@ -2460,3 +2465,91 @@ func _exit_photo_mode() -> void:
 		bike.set("controls_enabled", true)
 		day_cycle.set("paused", false)
 	audio.play("ui_back")
+
+
+# --- display handling (#82) ----------------------------------------------------
+
+var _focus_muted: bool = false
+
+
+func _display_options() -> Dictionary:
+	return DisplayHandlingScript.merged(settings.get("display", {}))
+
+
+func _build_display_rows(box: VBoxContainer) -> void:
+	var heading := _make_label(box, "Window", 22, Color(0.45, 0.16, 0.14))
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var options := _display_options()
+	for entry in [["auto_pause_on_focus_loss", "Auto-pause when window loses focus"],
+			["remember_window", "Remember window position and monitor"]]:
+		var key: String = entry[0]
+		var check := CheckBox.new()
+		check.text = entry[1]
+		check.set_pressed_no_signal(bool(options[key]))
+		check.toggled.connect(func(on: bool) -> void:
+			var updated := _display_options()
+			updated[key] = on
+			settings["display"] = updated
+			_save_settings())
+		box.add_child(check)
+
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+			if DisplayHandlingScript.should_auto_pause(
+					state == GameState.PLAYING, _dialogue_open,
+					bool(_display_options()["auto_pause_on_focus_loss"])):
+				_set_paused(true)
+			# No audio blast from a background window.
+			if not audio.muted:
+				AudioServer.set_bus_mute(0, true)
+				_focus_muted = true
+			_remember_window()
+		NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_WM_WINDOW_FOCUS_IN:
+			if _focus_muted:
+				AudioServer.set_bus_mute(0, false)
+				_focus_muted = false
+		NOTIFICATION_WM_CLOSE_REQUEST:
+			_remember_window()
+			save_game()
+			get_tree().quit()
+
+
+func _remember_window() -> void:
+	if DisplayServer.get_name() == "headless" or OS.has_feature("web"):
+		return
+	if not bool(_display_options()["remember_window"]):
+		return
+	settings["window"] = {
+		"screen": DisplayServer.window_get_current_screen(),
+		"position": [DisplayServer.window_get_position().x,
+			DisplayServer.window_get_position().y],
+		"size": [DisplayServer.window_get_size().x,
+			DisplayServer.window_get_size().y],
+	}
+	_save_settings()
+
+
+func _restore_window() -> void:
+	if DisplayServer.get_name() == "headless" or OS.has_feature("web"):
+		return
+	if not bool(_display_options()["remember_window"]):
+		return
+	var saved: Variant = settings.get("window", {})
+	if typeof(saved) != TYPE_DICTIONARY or saved.is_empty():
+		return
+	var screen := clampi(int(saved.get("screen", 0)), 0,
+		maxi(0, DisplayServer.get_screen_count() - 1))
+	var pos: Array = saved.get("position", [0, 0])
+	var size: Array = saved.get("size", [1280, 720])
+	if pos.size() != 2 or size.size() != 2:
+		return
+	var window_size := Vector2i(clampi(int(size[0]), 640, 7680),
+		clampi(int(size[1]), 400, 4320))
+	var clamped := DisplayHandlingScript.clamp_position(
+		Vector2i(int(pos[0]), int(pos[1])), window_size,
+		DisplayServer.screen_get_usable_rect(screen))
+	DisplayServer.window_set_current_screen(screen)
+	DisplayServer.window_set_size(window_size)
+	DisplayServer.window_set_position(clamped)
