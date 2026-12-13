@@ -1172,6 +1172,9 @@ func _autotest_tick() -> void:
 				and UiTheme.get_stylebox("normal", "Button") != null
 				and (_title_panel as Control).theme == UiTheme,
 				"UI theme resource applied to title/HUD")
+			_autotest_check(UiTheme.default_font != null
+				and ResourceLoader.exists("res://assets/fonts/NotoSans-Bold.ttf"),
+				"OFL font bundled and set as theme font")
 		1:
 			_teleport_bike(village["pickup_point"])
 			_interact()
