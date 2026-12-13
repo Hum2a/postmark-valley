@@ -8,6 +8,7 @@ extends Node3D
 const SaveSystemScript := preload("res://scripts/save_system.gd")
 const SortingGameScript := preload("res://scripts/sorting_game.gd")
 const RequestManagerScript := preload("res://scripts/request_manager.gd")
+const VillagerScheduleScript := preload("res://scripts/villager_schedule.gd")
 const INTERACT_RANGE: float = 4.0
 const BIKE_SCENE: PackedScene = preload("res://scenes/player_bike.tscn")
 # Preloads (not class_name lookups) so a fresh clone runs before the
@@ -513,6 +514,11 @@ func _interact() -> void:
 	_refresh_markers()
 
 
+# Where a villager is (scheduled place name) — dialogue/quests can ask.
+func villager_place(person_id: String) -> String:
+	return VillagerScheduleScript.place_for(person_id, day_cycle.time_of_day)
+
+
 func _open_dialogue(person_id: String) -> void:
 	_dialogue_open = true
 	# Chatting builds that resident's trust, once a day (MUD-189).
@@ -904,20 +910,22 @@ func _animate_world(delta: float) -> void:
 		var node := npc["node"] as Node3D
 		var phase := float(npc.get("phase", 0.0))
 		var home: Vector3 = npc.get("home", npc["position"])
-		var patrol := Vector3.ZERO
-		var walking := 0.0
-		if person_id == "tom":
-			var t := sin(_elapsed * 0.16 + phase)
-			patrol = Vector3(t * 2.4, 0, sin(_elapsed * 0.08 + phase) * 0.5)
-			walking = absf(cos(_elapsed * 0.16 + phase))
-		elif person_id == "priya":
-			var t2 := sin(_elapsed * 0.2 + phase)
-			patrol = Vector3(t2 * 1.8, 0, cos(_elapsed * 0.1 + phase) * 0.35)
-			walking = absf(cos(_elapsed * 0.2 + phase))
-		var desired_pos := home + patrol
-		var move_blend := 1.0 - exp(-2.4 * delta)
-		node.position.x = lerpf(node.position.x, desired_pos.x, move_blend)
-		node.position.z = lerpf(node.position.z, desired_pos.z, move_blend)
+		# Daily schedule (MUD-193): walk smoothly to the scheduled place,
+		# with a small wander around it so nobody stands like a statue.
+		var scheduled: Vector3 = VillagerScheduleScript.position_for(
+			person_id, day_cycle.time_of_day, home)
+		var patrol := Vector3(sin(_elapsed * 0.18 + phase) * 1.6, 0,
+			cos(_elapsed * 0.13 + phase) * 1.2)
+		var desired_pos := scheduled + patrol
+		var to_desired := desired_pos - node.position
+		to_desired.y = 0.0
+		var walk_step := 1.4 * delta  # gentle walking pace, m/s
+		var walking := clampf(to_desired.length() / 3.0, 0.0, 1.0)
+		if to_desired.length() > walk_step:
+			node.position += to_desired.normalized() * walk_step
+		else:
+			node.position.x = desired_pos.x
+			node.position.z = desired_pos.z
 		node.position.y = absf(sin(_elapsed * (2.0 + walking * 3.2) + phase)) * (0.025 + walking * 0.045)
 		npc["position"] = Vector3(node.position.x, 0, node.position.z)
 		if npc.has("body"):
@@ -1685,6 +1693,15 @@ func _autotest_tick() -> void:
 				"interaction facing: targets behind you are skipped at range")
 			_autotest_check(prompt_glyph() in ["E", "Ⓐ"],
 				"controller prompt glyph hook present")
+			# MUD-193: villager schedules.
+			_autotest_check(VillagerScheduleScript.place_for("tom", 9.0) == "fields"
+				and VillagerScheduleScript.place_for("tom", 12.5) == "green"
+				and VillagerScheduleScript.place_for("priya", 9.0) == "shop",
+				"schedule data: Tom fields->green, Priya at the shop")
+			_autotest_check(VillagerScheduleScript.position_for("mabel", 9.0, Vector3.ZERO)
+				.distance_to(VillagerScheduleScript.position_for("mabel", 15.0, Vector3.ZERO)) > 3.0
+				and villager_place("mabel") != "",
+				"scheduled positions move; dialogue/quests can check location")
 			_autotest_step = 12
 			_feel_state = 0
 			return
