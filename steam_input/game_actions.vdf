@@ -1,0 +1,50 @@
+"actions"
+{
+	"version"		"1"
+	"action_sets"
+	{
+		"GameControls"
+		{
+			"title"		"Riding & Menus"
+			"preset"		"gamepad"
+			"actions"
+			{
+				"pedal_forward"		"button"
+				"pedal_back"		"button"
+				"steer"			"joystick"
+				"brake"			"button"
+				"interact"		"button"
+				"bell"			"button"
+				"pause_game"		"button"
+				"respawn"		"button"
+				"mute"			"button"
+				"open_map"		"button"
+				"open_journal"		"button"
+				"ui_accept"		"button"
+				"ui_cancel"		"button"
+				"ui_navigate"		"joystick"
+			}
+		}
+	}
+	"localization"
+	{
+		"english"
+		{
+			"GameControls"		"Riding & Menus"
+			"pedal_forward"		"Pedal forward"
+			"pedal_back"		"Pedal back"
+			"steer"			"Steer"
+			"brake"			"Brake"
+			"interact"		"Interact / talk"
+			"bell"			"Ring bell"
+			"pause_game"		"Pause"
+			"respawn"		"Back to post office"
+			"mute"			"Mute"
+			"open_map"		"Open map"
+			"open_journal"		"Open journal"
+			"ui_accept"		"Menu: choose"
+			"ui_cancel"		"Menu: back"
+			"ui_navigate"		"Menu: navigate"
+		}
+	}
+}
