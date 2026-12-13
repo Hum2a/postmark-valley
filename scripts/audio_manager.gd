@@ -73,6 +73,9 @@ func _ready() -> void:
 	_streams["brake"] = _tone([2400.0, 3100.0], 0.45, 0.16, 4.0)
 	_streams["freewheel"] = _tick_loop(18, 0.10)
 	_streams["chain"] = _noise_loop(1.6, 0.55, 0.16, 41)
+	_streams["baa"] = _baa_loop()
+	_streams["chimney"] = _noise_loop(3.0, 0.30, 0.10, 33)
+	_streams["hum"] = _hum_loop()
 	_streams["amb_birds"] = _chirp_loop(8.0, 7, 2400.0, 0.10, 21)
 	_streams["amb_insects"] = _chirp_loop(6.0, 42, 5200.0, 0.045, 22)
 	_streams["amb_river"] = _noise_loop(3.0, 0.62, 0.30, 23)
@@ -253,6 +256,53 @@ func play(sound_name: String) -> void:
 			p.volume_db = 0.0
 			p.play()
 			return
+
+
+func make_positional(parent: Node, pos: Vector3, stream_name: String,
+		bus_name: String, max_distance: float, volume_db: float = -8.0) -> AudioStreamPlayer3D:
+	var player := AudioStreamPlayer3D.new()
+	player.stream = _streams.get(stream_name)
+	player.bus = bus_name
+	player.max_distance = max_distance
+	player.unit_size = 3.0
+	player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	player.volume_db = volume_db
+	player.position = pos
+	parent.add_child(player)
+	if not muted:
+		player.play()
+	return player
+
+
+func _baa_loop() -> AudioStreamWAV:
+	var seconds := 7.0
+	var count := int(seconds * SAMPLE_RATE)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	for burst in [0.4, 3.1]:
+		var start := int(burst * SAMPLE_RATE)
+		var length := int(0.55 * SAMPLE_RATE)
+		for i in length:
+			var t := float(i) / SAMPLE_RATE
+			var env := sin(PI * float(i) / float(length))
+			var vibrato := 1.0 + 0.09 * sin(TAU * 22.0 * t)
+			var v := sin(TAU * 215.0 * vibrato * t) \
+				+ 0.5 * sin(TAU * 430.0 * vibrato * t) \
+				+ 0.22 * sin(TAU * 645.0 * vibrato * t)
+			samples[(start + i) % count] += v * env * 0.14
+	return _wav(samples, true)
+
+
+func _hum_loop() -> AudioStreamWAV:
+	var seconds := 2.0
+	var count := int(seconds * SAMPLE_RATE)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	for i in count:
+		var t := float(i) / SAMPLE_RATE
+		var env := 0.65 + 0.35 * sin(TAU * 0.5 * t)
+		samples[i] = (sin(TAU * 196.0 * t) + 0.4 * sin(TAU * 294.0 * t)) * env * 0.045
+	return _wav(samples, true)
 
 
 func play_voice(person_id: String, text: String) -> void:

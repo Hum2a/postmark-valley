@@ -56,6 +56,7 @@ var _continue_button: Button
 var _volume_slider: HSlider
 var _mute_check: CheckBox
 var _dialogue_open: bool = false
+var _positional_audio: Array = []
 var _round_started_at: float = 0.0
 var _elapsed: float = 0.0
 var _gate_angle: float = 0.0
@@ -94,6 +95,7 @@ func _ready() -> void:
 	_place_bike_at_spawn()
 	bike.set("controls_enabled", false)
 	day_cycle.set("paused", true)
+	_setup_positional_audio()
 	_setup_ui()
 	season_manager.season_changed.connect(_on_season_changed)
 	delivery_manager.parcels_picked_up.connect(_on_parcels_picked_up)
@@ -839,6 +841,27 @@ func surface_at(pos: Vector3) -> String:
 	return "road" if on_path else "grass"
 
 
+func _setup_positional_audio() -> void:
+	# World sounds live where they belong (#53).
+	for river_pos in [Vector3(-32, 0.6, -24), Vector3(-32, 0.6, 4),
+			Vector3(-32, 0.6, 26)]:
+		_positional_audio.append(audio.make_positional(self, river_pos,
+			"amb_river", "Ambience", 42.0, -11.0))
+	for entry in village["sheep"]:
+		_positional_audio.append(audio.make_positional(entry["node"],
+			Vector3(0, 0.8, 0), "baa", "SFX", 26.0, -13.0))
+	for home_id in village["delivery_points"]:
+		var door: Vector3 = village["delivery_points"][home_id]
+		_positional_audio.append(audio.make_positional(self,
+			door + Vector3(0, 3.4, 0), "chimney", "SFX", 20.0, -17.0))
+	_positional_audio.append(audio.make_positional(self,
+		village["pickup_point"] + Vector3(0, 3.6, 0), "chimney", "SFX", 20.0, -17.0))
+	for person_id in village["npcs"]:
+		_positional_audio.append(audio.make_positional(
+			village["npcs"][person_id]["node"], Vector3(0, 1.5, 0),
+			"hum", "Voice", 13.0, -16.0))
+
+
 # --- HUD & menus -------------------------------------------------------------------
 
 func _style(bg: Color, radius: int = 12) -> StyleBoxFlat:
@@ -1254,6 +1277,13 @@ func _autotest_tick() -> void:
 				and audio._voice_players[0].bus == "Voice",
 				"voice bark queues syllables on the Voice bus")
 			audio.stop_voice()
+			_autotest_check(_positional_audio.size() >= 12,
+				"positional audio sources placed in the world (%d)" % _positional_audio.size())
+			var first_3d: AudioStreamPlayer3D = _positional_audio[0]
+			_autotest_check(first_3d.attenuation_model
+				== AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+				and first_3d.max_distance > 10.0,
+				"3D players use sensible distance falloff")
 		1:
 			_teleport_bike(village["pickup_point"])
 			_interact()
