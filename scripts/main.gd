@@ -6,6 +6,7 @@ extends Node3D
 
 # Save format v3 lives in save_system.gd (3 slots; v2 save migrates to slot 1).
 const SaveSystemScript := preload("res://scripts/save_system.gd")
+const SortingGameScript := preload("res://scripts/sorting_game.gd")
 const INTERACT_RANGE: float = 4.0
 const BIKE_SCENE: PackedScene = preload("res://scenes/player_bike.tscn")
 # Preloads (not class_name lookups) so a fresh clone runs before the
@@ -71,6 +72,14 @@ var _autosave_icon: Label
 var _autosave_timer: float = 0.0
 var ending_shown: bool = false
 var free_roam: bool = false
+# Sorting mini-game (MUD-187): optional, skippable in pause settings.
+var sorting_enabled: bool = true
+var sorting_done_today: bool = false
+var _sorting: RefCounted = SortingGameScript.new()
+var _sorting_panel: Control
+var _sorting_box: VBoxContainer
+var _sorting_selected: String = ""
+var _sorting_hole_buttons: Dictionary = {}
 var _hop_cooldown: float = 0.0
 var delivery_fx_count: int = 0
 
@@ -120,6 +129,7 @@ func _ready() -> void:
 	_refresh_markers()
 	_autotest = "--autotest" in OS.get_cmdline_user_args() or "--autotest" in OS.get_cmdline_args()
 	if _autotest:
+		sorting_done_today = true  # panel tested separately in step 11
 		# The autotest drives the real flow: title first, then start.
 		pass
 	else:
@@ -291,6 +301,7 @@ func start_game() -> void:
 	_round_started_at = _elapsed
 	audio.start_music()
 	audio.play("click")
+	_maybe_open_sorting()
 	_toast("%s — %s. Pick up today's parcels at the post office." % [
 		day_cycle.calendar_text(), season_manager.season_name()])
 	_refresh_markers()
@@ -299,6 +310,7 @@ func start_game() -> void:
 func new_game() -> void:
 	ending_shown = false
 	free_roam = false
+	sorting_done_today = false
 	delivery_manager.reset_game()
 	dialogue.reset()
 	day_cycle.day = 1
@@ -338,8 +350,10 @@ func start_next_day() -> void:
 	bike.set("controls_enabled", true)
 	day_cycle.set("paused", false)
 	_round_started_at = _elapsed
+	sorting_done_today = false
 	autosave("day_start")
 	audio.play("complete")
+	_maybe_open_sorting()
 	_toast("%s — %s. New parcels are waiting at the post office." % [
 		day_cycle.calendar_text(), season_manager.season_name()])
 	_apply_season()
@@ -438,6 +452,8 @@ func _nearest_interactable() -> Dictionary:
 	var pickup: Vector3 = village["pickup_point"]
 	if pos.distance_to(pickup) < INTERACT_RANGE:
 		if delivery_manager.can_pick_up():
+			if sorting_enabled and not sorting_done_today:
+				return {"kind": "sorting", "prompt": "E — Sort today's mail"}
 			return {"kind": "pickup", "prompt": "E — Pick up today's parcels"}
 		if delivery_manager.is_round_complete():
 			return {"kind": "return", "prompt": "E — Finish the round"}
@@ -462,6 +478,8 @@ func _interact() -> void:
 	if target.is_empty():
 		return
 	match target["kind"]:
+		"sorting":
+			_open_sorting()
 		"pickup":
 			if delivery_manager.pick_up_parcels():
 				audio.play("pickup")
@@ -1084,6 +1102,92 @@ func _setup_ui() -> void:
 	_build_title()
 	_build_pause()
 	_build_summary()
+	_build_sorting()
+
+
+func _build_sorting() -> void:
+	var box := _centre_card("Sort Today's Mail")
+	_sorting_panel = box.get_parent().get_parent().get_parent()
+	_sorting_box = VBoxContainer.new()
+	_sorting_box.add_theme_constant_override("separation", 10)
+	box.add_child(_sorting_box)
+
+
+func _maybe_open_sorting() -> void:
+	if sorting_enabled and not sorting_done_today and not _autotest \
+			and not delivery_manager.picked_up_today and state == GameState.PLAYING:
+		_open_sorting()
+
+
+func _open_sorting() -> void:
+	_sorting.setup(delivery_manager.todays_targets, delivery_manager.todays_mail)
+	_sorting_selected = ""
+	bike.set("controls_enabled", false)
+	day_cycle.set("paused", true)
+	_refresh_sorting_ui()
+	_show_panel(_sorting_panel, true)
+
+
+func _close_sorting() -> void:
+	sorting_done_today = true
+	_show_panel(_sorting_panel, false)
+	if state == GameState.PLAYING:
+		bike.set("controls_enabled", true)
+		day_cycle.set("paused", false)
+	_toast("Mail sorted! Pick up the satchel when you're ready.")
+	_refresh_markers()
+
+
+func _try_sort(home_id: String, hole: String) -> void:
+	if _sorting.sort_item(home_id, hole):
+		audio.play("pickup")
+		_sorting_selected = ""
+		if _sorting.is_complete():
+			_close_sorting()
+			return
+	else:
+		_toast("Not that pigeonhole — no rush, try another.")
+	_refresh_sorting_ui()
+
+
+func _refresh_sorting_ui() -> void:
+	for child in _sorting_box.get_children():
+		child.queue_free()
+	_sorting_hole_buttons.clear()
+	var hint := _make_label(_sorting_box,
+		"Drag (or tap) each letter to its pigeonhole. %s. Never timed." % _sorting.progress_text(),
+		17, Color(0.32, 0.27, 0.22))
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	for item in _sorting.items:
+		if item["sorted"]:
+			continue
+		var home_id: String = item["home_id"]
+		var letter := _make_button(_sorting_box,
+			"%s for %s" % [delivery_manager.mail_display(home_id),
+				delivery_manager.home_name(home_id)],
+			func() -> void: _sorting_selected = home_id)
+		# Drag support: press, drag over a pigeonhole, release to drop.
+		letter.button_down.connect(func() -> void: _sorting_selected = home_id)
+		letter.button_up.connect(func() -> void:
+			var mouse := get_viewport().get_mouse_position()
+			for hole in _sorting_hole_buttons.keys():
+				if (_sorting_hole_buttons[hole] as Button).get_global_rect().has_point(mouse):
+					_try_sort(home_id, hole)
+					return)
+	for home_id in delivery_manager.todays_targets:
+		var hole: String = home_id
+		var hole_button := _make_button(_sorting_box,
+			"▤ %s pigeonhole" % delivery_manager.home_name(hole),
+			func() -> void:
+				if _sorting_selected != "":
+					_try_sort(_sorting_selected, hole))
+		_sorting_hole_buttons[hole] = hole_button
+	_make_button(_sorting_box, "Auto-sort for me", func() -> void:
+		_sorting.auto_sort()
+		_close_sorting())
+	_make_button(_sorting_box, "Skip sorting today", func() -> void:
+		_sorting.skip()
+		_close_sorting())
 
 
 func _build_title() -> void:
@@ -1151,6 +1255,16 @@ func _build_pause() -> void:
 	_mute_check.add_theme_color_override("font_color", Color(0.32, 0.27, 0.22))
 	_mute_check.toggled.connect(func(on: bool) -> void: audio.set_muted(on))
 	volume_row.add_child(_mute_check)
+	var sorting_check := CheckBox.new()
+	sorting_check.text = "Sorting mini-game each morning"
+	sorting_check.button_pressed = sorting_enabled
+	sorting_check.add_theme_font_size_override("font_size", 18)
+	sorting_check.add_theme_color_override("font_color", Color(0.32, 0.27, 0.22))
+	sorting_check.toggled.connect(func(on: bool) -> void:
+		sorting_enabled = on
+		if not on:
+			sorting_done_today = true)
+	box.add_child(sorting_check)
 	_make_button(box, "Quit to title", func() -> void:
 		_show_panel(_pause_panel, false, false)
 		state = GameState.TITLE
@@ -1224,6 +1338,8 @@ func save_game(slot: int = -1) -> bool:
 		"play_time": _play_time,
 		"ending_shown": ending_shown,
 		"free_roam": free_roam,
+		"sorting_enabled": sorting_enabled,
+		"sorting_done_today": sorting_done_today,
 	}
 	return SaveSystemScript.write_slot(current_slot, state_data, _play_time)
 
@@ -1241,6 +1357,8 @@ func load_game(slot: int = -1) -> bool:
 	day_cycle.time_of_day = clampf(float(data.get("time_of_day", 8.0)), 0.0, 23.99)
 	ending_shown = bool(data.get("ending_shown", false))
 	free_roam = bool(data.get("free_roam", false))
+	sorting_enabled = bool(data.get("sorting_enabled", true))
+	sorting_done_today = bool(data.get("sorting_done_today", false))
 	delivery_manager.load_state_dict(data.get("delivery", {}))
 	season_manager.set_season(int(data.get("season", 0)))
 	var pos: Array = data.get("bike_position", [])
@@ -1477,6 +1595,20 @@ func _autotest_tick() -> void:
 				and delivery_manager.satchel_summary().contains("Bulky"),
 				"bulky mail slows the bike and shows in the satchel")
 			delivery_manager.todays_mail = saved_mail
+			# MUD-187: sorting mini-game logic + panel auto-sort/skip.
+			var sg: RefCounted = SortingGameScript.new()
+			sg.setup(delivery_manager.todays_targets, delivery_manager.todays_mail)
+			var first_home: String = delivery_manager.todays_targets[0]
+			_autotest_check(not sg.sort_item(first_home, delivery_manager.todays_targets[1])
+				and sg.sort_item(first_home, first_home) and not sg.is_complete(),
+				"sorting: wrong pigeonhole is gentle, right one sorts")
+			sg.auto_sort()
+			_autotest_check(sg.is_complete(), "sorting: auto-sort completes the round prep")
+			_open_sorting()
+			_sorting.skip()
+			_close_sorting()
+			_autotest_check(sorting_done_today and not _sorting_panel.visible,
+				"sorting: skip closes panel and feeds the round")
 			# Ray from the post office door into the building must be blocked;
 			# a ray across the open green must be clear.
 			var blocked := float(bike.call("camera_clearance_frac",
