@@ -1,0 +1,17 @@
+{
+  "order": 1,
+  "home_id": "rose_cottage",
+  "home_name": "Rose Cottage",
+  "resident_name": "Mabel",
+  "person_id": "mabel",
+  "dialogue": {
+    "name": "Mabel",
+    "lines": [
+      "Morning, dear! Parcels for the cottages today — mind how you go.",
+      "The riverside path floods something awful in spring rain. The bridge stays dry, though.",
+      "Come winter, the pond freezes solid. Best shortcut in the village.",
+      "You've a kind face. The village notices things like that."
+    ],
+    "gate_line": "The garden gate's open for you now — mind my roses as you pass."
+  }
+}
