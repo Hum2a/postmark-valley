@@ -1,0 +1,58 @@
+# Performance baseline and budget
+
+The benchmark runs the real game with the HUD, lighting, scenery, and seasonal effects. It visits the same three views in spring, summer, autumn, and winter. It does not change the game or its save file.
+
+## Run it yourself
+
+Use the Godot **4.7.2 Standard** executable on a machine with a real desktop display. From the repository root:
+
+```sh
+# First run on a fresh checkout: import the game's assets.
+godot --headless --path . --import
+# The timed run needs a visible window. Do not add --headless here.
+godot --path . --audio-driver Dummy --rendering-method gl_compatibility --resolution 1280x720 res://tools/performance_benchmark.tscn -- --benchmark
+```
+
+On Windows, replace the leading `godot` with `& $env:GODOT` in PowerShell if the executable is not on your PATH. Set `$env:GODOT` to the full path to the **console** executable. No export templates are needed.
+
+Keep the window visible and don't play or resize it during the run. Close other demanding apps where practical. The benchmark fixes game time at noon, parks the bike, and keeps the normal game updates running. It uses three fixed camera positions: the post office, the cottage lane, and the riverside path. It warms each view for 1.5 seconds and measures for 3 seconds, so a full run takes about a minute plus startup. VSync and the engine frame cap are off. Read the `BENCHMARK META` line to check which GPU, renderer and resolution actually ran, and look for `BENCHMARK DONE (12 views)` before comparing results. Save the `BENCHMARK CSV` lines if you want to compare runs.
+
+- **FPS** is completed frames divided by elapsed real time. **Mean frame time** is the average interval between completed frames, not GPU time in isolation.
+- **P95 frame time** is the time that 95% of frames took no longer than. It helps spot slow frames hidden by a good average.
+- **Draw calls** are the engine's average draw calls per frame for each view.
+- **Static memory** is peak Godot-tracked static allocation in the sample, not whole-process RAM. **Video memory** is peak engine-reported video allocation, not total system GPU memory. Unsupported counters show `n/a`, not zero.
+
+## Performance budget
+
+| Target hardware | Test settings | Frame budget |
+|---|---|---|
+| Mid-range desktop PC | 1920×1080, default graphics, visible window | 60 FPS; 16.67 ms per frame at P95 as the smoothness target |
+| Steam Deck | 1280×800, default graphics, on-device | 30 FPS floor (33.33 ms at P95); 60 FPS stretch (16.67 ms at P95) |
+
+These are targets, not claims about hardware we haven't tested. Validate them on a release build on each target device. The benchmark is a repeating scene check; add a handheld playthrough to catch loading, riding, battery-mode, and thermal issues that a parked bike won't expose.
+
+For same-machine code review, investigate repeatable increases of more than 10% in each view's draw calls or tracked memory, or repeatable P95 regressions greater than 10%. Re-run both versions with the same executable and settings before treating a difference as a regression. These review thresholds don't replace the frame budgets above.
+
+## Measured baseline
+
+
+December 13, 2026. One complete windowed run on the game scene from commit `6eab40c`, using Windows 11 Home (build 26300), a Ryzen 7 5800H, 13.86 GiB of visible system RAM, and the RTX 3070 Laptop GPU. Godot 4.7.2 Standard, Compatibility renderer (OpenGL 3.3, NVIDIA 616.56), 1280×720, default project graphics, VSync off, no FPS cap. Desktop background load and laptop power mode were not controlled.
+
+| Season | Spot | Frames | FPS | Mean frame (ms) | P95 frame (ms) | Draw calls/frame | Peak static (MiB) | Peak video (MiB) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Spring | Post office | 194 | 64.46 | 15.51 | 18.65 | 2045.0 | 66.66 | 63.30 |
+| Spring | Cottage lane | 241 | 80.07 | 12.49 | 15.30 | 974.0 | 66.77 | 63.30 |
+| Spring | Riverside path | 222 | 73.70 | 13.57 | 16.60 | 1635.9 | 66.80 | 63.30 |
+| Summer | Post office | 191 | 63.50 | 15.75 | 19.91 | 2041.8 | 66.81 | 63.30 |
+| Summer | Cottage lane | 212 | 70.58 | 14.17 | 17.22 | 973.0 | 66.81 | 63.30 |
+| Summer | Riverside path | 163 | 54.09 | 18.49 | 23.16 | 1633.9 | 66.81 | 63.30 |
+| Autumn | Post office | 154 | 51.17 | 19.54 | 24.05 | 2042.8 | 66.82 | 63.30 |
+| Autumn | Cottage lane | 214 | 70.99 | 14.09 | 16.55 | 973.0 | 66.82 | 63.30 |
+| Autumn | Riverside path | 160 | 53.24 | 18.78 | 22.04 | 1635.2 | 66.82 | 63.30 |
+| Winter | Post office | 164 | 54.63 | 18.30 | 21.15 | 1867.4 | 66.91 | 63.30 |
+| Winter | Cottage lane | 213 | 70.76 | 14.13 | 16.04 | 891.0 | 66.90 | 63.30 |
+| Winter | Riverside path | 181 | 60.04 | 16.66 | 20.26 | 1493.9 | 66.90 | 63.30 |
+
+This run ranged from 51.17 to 80.07 FPS across the twelve views, with P95 frame times from 15.30 to 24.05 ms. The post office had the highest draw call count in every season, and its autumn view had the lowest FPS and slowest P95 in this run. That makes it the first scene to investigate, not proof that draw calls are the bottleneck.
+
+No mid-range desktop at 1080p or Steam Deck was measured. This is a development baseline, not an on-device performance guarantee.
