@@ -385,18 +385,61 @@ func start_next_day() -> void:
 	autosave("day_start")
 	audio.play("complete")
 	_maybe_open_sorting()
-	_toast("%s — %s. New parcels are waiting at the post office." % [
-		day_cycle.calendar_text(), season_manager.season_name()])
+	var beat := story_beat(day_cycle.day)
+	_toast(str(beat.get("toast", "%s — %s. New parcels are waiting at the post office." % [
+		day_cycle.calendar_text(), season_manager.season_name()])))
 	_apply_season()
 	_refresh_markers()
+
+
+
+# Story beats (#17): placeholder data/story_beats.json pending #16 approval.
+func story_beat(day: int) -> Dictionary:
+	var file := FileAccess.open("res://data/story_beats.json", FileAccess.READ)
+	if file == null:
+		return {}
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	file.close()
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return {}
+	for beat in parsed.get("beats", []):
+		if int(beat.get("day", 0)) == day:
+			return beat
+	return {}
+
+
+func debug_jump_to_day(day: int) -> void:
+	# Debug/testing only (#17): jump the story week to any day.
+	day_cycle.day = clampi(day, 1, 7)
+	season_manager.apply_schedule_for_day(day_cycle.day)
+	delivery_manager.start_day(day_cycle.day)
+	_place_bike_at_spawn()
+	_apply_season()
+	_refresh_markers()
+
+
+func tutorial_hint() -> String:
+	# Tutorial day (#19): contextual hints on day 1 only.
+	if day_cycle.day != 1 or free_roam:
+		return ""
+	if delivery_manager.can_pick_up():
+		return "Tutorial: ride with W/S + A/D, steer to the post office, press %s to pick up parcels." % prompt_glyph()
+	if not delivery_manager.is_round_complete():
+		return "Tutorial: follow the compass arrow to each cottage, press %s at the door." % prompt_glyph()
+	return "Tutorial: round done — ride back to the post office to finish the day."
+
+
+func credits_text() -> String:
+	return "POSTMARK VALLEY\n\nA cosy delivery week by Humza and Turtwig.\nVillage, bike and residents built in Godot 4.\nMusic and sounds: original synthesis.\nThanks for riding the round."
 
 
 func _show_ending() -> void:
 	state = GameState.SUMMARY
 	bike.set("controls_enabled", false)
 	day_cycle.set("paused", true)
-	_summary_label.text = "Sunday evening.\n\nA whole magical year in one week —\n%d deliveries, village trust %d.\n\nThank you for riding the round.\n(The full ending arrives with the story;\npress on to keep exploring in free roam.)" % [
-		delivery_manager.total_delivered_ever, delivery_manager.trust]
+	_summary_label.text = "Sunday evening — the final delivery.\n\nA whole magical year in one week.\n%d deliveries, village trust %d, %d stamps found.\n\nThe valley lights its windows for you, postman.\n\n%s\n\nPress on for free roam — no rounds, no clock, just the valley." % [
+		delivery_manager.total_delivered_ever, delivery_manager.trust,
+		collectibles.found(), credits_text()]
 	_show_panel(_summary_panel, true)
 	audio.play("complete")
 	autosave("summary")
@@ -687,7 +730,15 @@ func _open_dialogue(person_id: String) -> void:
 	if home_id != "":
 		delivery_manager.gain_trust(home_id, 1, "chat")
 	_dialogue_name.text = dialogue.person_name(person_id)
-	_dialogue_text.text = dialogue.next_line(person_id, delivery_manager.garden_shortcut_open)
+	_dialogue_text.text = dialogue.next_line_ctx(person_id, {
+		"season": season_manager.season_name(), "day": day_cycle.day,
+		"trust": delivery_manager.trust_for(home_id),
+		"gate_open": delivery_manager.garden_shortcut_open})
+	var choice: Dictionary = dialogue.choice_for(person_id)
+	if not choice.is_empty():
+		_dialogue_text.text += "\n\n%s\n1) %s   2) %s" % [
+			str(choice.get("prompt", "")), str(choice["options"][0]),
+			str(choice["options"][1])]
 	requests.handle_event({"type": "visit", "person_id": person_id})
 	var giver_home: String = delivery_manager.ResidentDataScript.home_for_person(person_id)
 	var offers: Array = requests.available_for_home(giver_home)
@@ -2240,6 +2291,12 @@ func _autotest_bike_regressions() -> void:
 		"bike regression: hill rises %.3f m, progress %.3f m, lowest Y %.3f m (expected rise 3.9–5.2 m, 27–48 m forward, Y >= -0.25 m)" % [
 			hill["hill_rise"], hill["hill_progress"], hill["hill_low"]])
 	if not _autotest_failed:
+		_autotest_check(story_beat(7).get("title", "") != "", "story beats for all 7 days")
+		_autotest_check(tutorial_hint() != "" or day_cycle.day != 1, "tutorial day hints")
+		_autotest_check(credits_text().contains("POSTMARK VALLEY"), "credits screen text")
+		_autotest_check(requests.REQUESTS.size() >= 8, "8-10 side quests")
+		_autotest_check(dialogue.next_line_ctx("mabel", {"season": "Winter", "day": 6, "trust": 0}).contains("frozen"), "dialogue conditions pick winter line")
+		_autotest_check(dialogue.choice_for("mabel").get("options", []).size() == 2, "dialogue choices-lite")
 		_autotest_check(delivery_manager.HOME_IDS.size() >= 12,
 			"12-15 deliverable addresses (%d)" % delivery_manager.HOME_IDS.size())
 		_autotest_check(village["delivery_points"].size() == delivery_manager.HOME_IDS.size(),

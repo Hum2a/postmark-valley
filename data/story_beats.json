@@ -1,0 +1,9 @@
+{"placeholder": true, "note": "Placeholder beats pending story script approval (#16/MUD-197).",
+ "beats": [
+  {"day": 1, "title": "First round", "toast": "Day 1: Mabel is waiting by the green. Pick up parcels at the post office (follow the compass)."},
+  {"day": 2, "title": "New faces", "toast": "Day 2: the west lane residents are expecting post. Say hello as you pass."},
+  {"day": 3, "title": "Spring flood", "toast": "Day 3: rain has flooded the riverside path — the bridge stays dry."},
+  {"day": 4, "title": "Halfway", "toast": "Day 4: halfway through the week. Trust opens shortcuts."},
+  {"day": 5, "title": "Autumn leaves", "toast": "Day 5: leaves on the lanes. Brake early, ring the bell often."},
+  {"day": 6, "title": "Winter coming", "toast": "Day 6: frost on the hill. Slow and steady."},
+  {"day": 7, "title": "Final delivery", "toast": "Day 7: one last round. Make it count, postman."}]}
