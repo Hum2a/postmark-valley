@@ -123,6 +123,7 @@ func _ready() -> void:
 	delivery_manager.parcel_delivered.connect(_on_parcel_delivered)
 	delivery_manager.all_delivered.connect(_on_all_delivered)
 	delivery_manager.trust_unlocked.connect(_on_trust_unlocked)
+	delivery_manager.unlock_gained.connect(_on_unlock_gained)
 	bike.bell_rung.connect(_on_bell)
 	bike.bonked.connect(func(_strength: float) -> void: audio.play("thud"))
 	bike.freewheel_tick.connect(func() -> void: audio.play("tick"))
@@ -493,6 +494,11 @@ func _interact() -> void:
 			var home_id: String = target["id"]
 			if delivery_manager.deliver(home_id):
 				audio.play("deliver")
+				if delivery_manager.last_unlock_text != "":
+					_toast("Delivered to %s! %s." % [
+						delivery_manager.home_name(home_id),
+						delivery_manager.last_unlock_text])
+					delivery_manager.last_unlock_text = ""
 				_spawn_delivery_fx(home_id)
 				if delivery_manager.total_delivered_ever == 1:
 					_toast("Delivered to %s! Mabel has opened the garden gate for you." %
@@ -557,6 +563,11 @@ func _on_all_delivered() -> void:
 
 func _on_trust_unlocked() -> void:
 	audio.play("gate")
+
+
+func _on_unlock_gained(_unlock_id: String, description: String) -> void:
+	_toast("★ " + description)
+	_refresh_markers()
 
 
 func _on_season_changed(_new_season: int) -> void:
@@ -1638,6 +1649,15 @@ func _autotest_tick() -> void:
 				"per-resident trust: quest+chat gains, chat once a day, hearts/journal")
 			_autotest_check(delivery_manager.state_dict().has("trust_by_home"),
 				"per-resident trust is saved")
+			# MUD-190: trust unlocks table.
+			_autotest_check(delivery_manager.UNLOCKS.size() >= 4
+				and delivery_manager.has_unlock("garden_gate")
+				and delivery_manager.garden_shortcut_open,
+				"unlock table has 4+ entries, garden gate migrated")
+			delivery_manager.gain_trust("pond_cottage", 1, "quest")
+			_autotest_check(delivery_manager.has_unlock("pond_bench")
+				and delivery_manager.journal_text().contains("★"),
+				"trust level unlocks wired effects, shown in journal")
 			# Ray from the post office door into the building must be blocked;
 			# a ray across the open green must be clear.
 			var blocked := float(bike.call("camera_clearance_frac",

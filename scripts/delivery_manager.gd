@@ -10,6 +10,7 @@ signal parcels_picked_up(count: int)
 signal parcel_delivered(home_id: String, delivered: int, total: int)
 signal all_delivered
 signal trust_unlocked
+signal unlock_gained(unlock_id: String, description: String)
 
 const PARCELS_PER_DAY: int = 3  # Day 1 size; see ROUND_RAMP
 # Round generator v2 (MUD-188): stops per day, gentle ramp over the week.
@@ -47,14 +48,52 @@ func gain_trust(home_id: String, amount: int = 1, source: String = "delivery") -
 		chatted_today[home_id] = true
 	trust_by_home[home_id] = trust_for(home_id) + amount
 	trust += amount
+	evaluate_unlocks()
 	trust_gained.emit(home_id, trust_for(home_id), source)
 	return trust_for(home_id)
+
+# Trust unlocks table (MUD-190): data/unlocks.json, generalising the gate.
+var UNLOCKS: Array = _load_unlocks()
+var unlocked: Dictionary = {}  # unlock id -> bool
+var last_unlock_text: String = ""
+
+static func _load_unlocks() -> Array:
+	var file := FileAccess.open("res://data/unlocks.json", FileAccess.READ)
+	if file == null:
+		push_error("Unlock data missing")
+		return []
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	file.close()
+	return parsed if typeof(parsed) == TYPE_ARRAY else []
+
+func has_unlock(unlock_id: String) -> bool:
+	return bool(unlocked.get(unlock_id, false))
+
+func evaluate_unlocks() -> Array:
+	var newly: Array = []
+	for entry in UNLOCKS:
+		var unlock_id := str(entry.get("id", ""))
+		if unlock_id == "" or has_unlock(unlock_id):
+			continue
+		if trust_for(str(entry.get("home_id", ""))) >= int(entry.get("level", 999)):
+			unlocked[unlock_id] = true
+			last_unlock_text = str(entry.get("description", unlock_id))
+			newly.append(unlock_id)
+			if str(entry.get("effect", "")) == "garden_shortcut":
+				garden_shortcut_open = true
+				trust_unlocked.emit()
+			unlock_gained.emit(unlock_id, last_unlock_text)
+	return newly
+
 
 func journal_text() -> String:
 	var lines: Array[String] = ["Village journal — trust"]
 	for home_id in HOME_IDS:
 		lines.append("%s (%s): %s" % [resident_name(home_id), home_name(home_id),
 			trust_hearts(home_id)])
+	for entry in UNLOCKS:
+		lines.append("%s %s" % ["★" if has_unlock(str(entry["id"])) else "☆",
+			str(entry.get("description", entry["id"]))])
 	return "\n".join(lines)
 var total_delivered_ever: int = 0
 var garden_shortcut_open: bool = false
@@ -210,14 +249,9 @@ func deliver(home_id: String) -> bool:
 	parcels_in_satchel -= 1
 	gain_trust(home_id, 1, "delivery")
 	total_delivered_ever += 1
-	# Open the gate before the signals fire: listeners read this flag.
-	var opened_gate := false
-	if total_delivered_ever == 1 and not garden_shortcut_open:
-		garden_shortcut_open = true
-		opened_gate = true
+	# Unlocks (incl. the garden gate) were evaluated in gain_trust above,
+	# before these signals fire: listeners read the flags.
 	parcel_delivered.emit(home_id, delivered_count(), parcels_total())
-	if opened_gate:
-		trust_unlocked.emit()
 	if is_round_complete():
 		all_delivered.emit()
 	return true
@@ -255,6 +289,8 @@ func reset_game() -> void:
 	trust = 0
 	trust_by_home.clear()
 	chatted_today.clear()
+	unlocked.clear()
+	last_unlock_text = ""
 	total_delivered_ever = 0
 	garden_shortcut_open = false
 	start_day(1)
@@ -269,6 +305,7 @@ func state_dict() -> Dictionary:
 		"trust_by_home": trust_by_home.duplicate(),
 		"total_delivered_ever": total_delivered_ever,
 		"garden_shortcut_open": garden_shortcut_open,
+		"unlocked": unlocked.duplicate(),
 		"picked_up_today": picked_up_today,
 		"todays_mail": todays_mail.duplicate(),
 		"current_day": current_day,
@@ -290,6 +327,15 @@ func load_state_dict(state: Dictionary) -> void:
 			trust_by_home[home_id] = trust_for(home_id) + 1
 	total_delivered_ever = int(state.get("total_delivered_ever", trust))
 	garden_shortcut_open = bool(state.get("garden_shortcut_open", false))
+	unlocked.clear()
+	var saved_unlocked: Dictionary = state.get("unlocked", {})
+	for unlock_id in saved_unlocked.keys():
+		unlocked[str(unlock_id)] = bool(saved_unlocked[unlock_id])
+	if garden_shortcut_open:
+		unlocked["garden_gate"] = true  # legacy save compatibility
+	evaluate_unlocks()
+	if has_unlock("garden_gate"):
+		garden_shortcut_open = true
 	picked_up_today = bool(state.get("picked_up_today", parcels_in_satchel > 0))
 	var saved_targets: Array = state.get("todays_targets", [])
 	todays_targets.clear()
