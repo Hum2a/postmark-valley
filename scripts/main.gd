@@ -101,6 +101,7 @@ func _ready() -> void:
 	delivery_manager.all_delivered.connect(_on_all_delivered)
 	delivery_manager.trust_unlocked.connect(_on_trust_unlocked)
 	bike.bell_rung.connect(_on_bell)
+	bike.freewheel_tick.connect(func() -> void: audio.play("tick"))
 	_apply_season()
 	_refresh_markers()
 	_autotest = "--autotest" in OS.get_cmdline_user_args() or "--autotest" in OS.get_cmdline_args()
@@ -1257,6 +1258,14 @@ func _autotest_tick() -> void:
 			season_manager.set_season(SeasonManagerScript.Season.SUMMER)
 			_autotest_check((village["flowers"][0] as Node3D).visible, "flowers return in summer")
 		11:
+			bike.set("_downhill_factor", 0.0)
+			_autotest_check(absf(float(bike.call("downhill_cap")) - bike.max_speed) < 0.01,
+				"flat cap is normal top speed")
+			bike.set("_downhill_factor", 1.0)
+			_autotest_check(float(bike.call("downhill_cap")) > bike.max_speed + 3.0,
+				"downhill cap exceeds top speed by a capped bonus")
+			bike.set("_downhill_factor", 0.0)
+			_autotest_check(audio._streams.has("tick"), "freewheel tick sound exists")
 			bike.set("speed", 0.0)
 			_autotest_check(float(bike.call("speed_wind_amount")) == 0.0,
 				"no wind effect at village speed")
