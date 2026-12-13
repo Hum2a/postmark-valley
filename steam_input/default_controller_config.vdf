@@ -1,0 +1,29 @@
+"controller_mappings"
+{
+	"version"		"3"
+	"title"			"Postmark Valley — Official Layout"
+	"description"		"Right trigger pedals, left trigger brakes, left stick steers. A interacts, X rings the bell, LB map, RB journal."
+	"creator"		"Postmark Valley"
+	"progenitor"		"template_gamepad"
+	"mapping_type"		"gamepad"
+	"actions"
+	{
+		"GameControls"
+		{
+			"pedal_forward"		"trigger_right"
+			"brake"			"trigger_left"
+			"steer"			"joystick_left"
+			"interact"		"button_a"
+			"pedal_back"		"button_b"
+			"bell"			"button_x"
+			"respawn"		"button_y"
+			"open_map"		"shoulder_left"
+			"open_journal"		"shoulder_right"
+			"pause_game"		"button_start"
+			"mute"			"button_back"
+			"ui_accept"		"button_a"
+			"ui_cancel"		"button_b"
+			"ui_navigate"		"dpad_and_joystick_left"
+		}
+	}
+}
