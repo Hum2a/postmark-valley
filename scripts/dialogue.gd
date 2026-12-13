@@ -30,3 +30,38 @@ func next_line(person_id: String, gate_open: bool) -> String:
 
 func reset() -> void:
 	_index.clear()
+
+
+# Dialogue v2 (#13): condition-based lines, choices-lite, typewriter.
+# Conditions in data: {"season": "winter"|"spring"|..., "min_day": n,
+# "min_trust": n, "text": "..."} under dialogue.conditional_lines.
+# Choices: dialogue.choice = {"prompt": "...", "options": ["...", "..."],
+# "replies": ["...", "..."]} — flavour only, no branching trees.
+
+func _condition_met(cond: Dictionary, ctx: Dictionary) -> bool:
+	if cond.has("season") and str(cond["season"]).to_lower() != str(ctx.get("season", "")).to_lower():
+		return false
+	if cond.has("min_day") and int(ctx.get("day", 1)) < int(cond["min_day"]):
+		return false
+	if cond.has("min_trust") and int(ctx.get("trust", 0)) < int(cond["min_trust"]):
+		return false
+	return true
+
+
+func next_line_ctx(person_id: String, ctx: Dictionary) -> String:
+	var person: Dictionary = PEOPLE.get(person_id, {})
+	if person.is_empty():
+		return "..."
+	for cond in person.get("conditional_lines", []):
+		if _condition_met(cond, ctx):
+			return str(cond.get("text", "..."))
+	return next_line(person_id, bool(ctx.get("gate_open", false)))
+
+
+func choice_for(person_id: String) -> Dictionary:
+	return PEOPLE.get(person_id, {}).get("choice", {})
+
+
+static func typewriter_text(full: String, elapsed: float, chars_per_second: float = 45.0) -> String:
+	var count := mini(full.length(), int(elapsed * chars_per_second))
+	return full.substr(0, count)

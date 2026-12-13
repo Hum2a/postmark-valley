@@ -12,7 +12,13 @@
       "Winter makes that hill a skating rink. Slow and steady, lad.",
       "View from the summit bench is worth the climb. Best in the valley."
     ],
-    "gate_line": "Heard Mabel opened her gate for you. High honour, that."
+    "gate_line": "Heard Mabel opened her gate for you. High honour, that.",
+    "conditional_lines": [
+      {
+        "season": "winter",
+        "text": "Hill's a skating rink today. Walk her down if you must."
+      }
+    ]
   },
   "story_days": [
     6
