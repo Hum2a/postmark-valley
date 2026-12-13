@@ -60,6 +60,8 @@ signal bell_rung
 
 # Set by Main when the bike is on a slow route (the icy hill in winter).
 var speed_multiplier: float = 1.0
+var grip_multiplier: float = 1.0  # surface grip (MUD-164): ice < 1 < road
+var surface_name: String = "road"
 # Menus/title turn this off; the bike coasts to a stop and ignores input.
 var controls_enabled: bool = true
 
@@ -470,7 +472,7 @@ func _physics_process(delta: float) -> void:
 			speed = 2.2 * crawl_sign
 	elif absf(speed) > 0.35:
 		steer_scale = clampf(absf(speed) / turn_full_lock_speed, low_speed_turn, 1.0)
-	var steer_amount: float = steer * deg_to_rad(turn_rate_degrees) * steer_scale * delta
+	var steer_amount: float = steer * deg_to_rad(turn_rate_degrees) * steer_scale * grip_multiplier * delta
 	rotate_y(-steer_amount)
 	var speed_ratio := clampf(speed / maxf(max_speed, 0.1), -1.0, 1.0)
 	var visual_delta := clampf(delta, 0.0, 0.05)

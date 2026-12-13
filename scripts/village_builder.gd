@@ -439,6 +439,14 @@ func _paths(village: Node3D) -> void:
 		[Vector3(14, 0.06, 3.0), Vector3(12, 0.03, 8)],       # garden shortcut lane
 		[Vector3(3.0, 0.06, 18), Vector3(8, 0.03, 18)],       # hilltop cottage lane
 	]
+	# Surface kinds for MUD-164: main streets are road, riverside/bridge
+	# approaches are gravel, the rest are paths.
+	var kinds := ["road", "road", "gravel", "gravel", "path", "path", "path", "path", "path"]
+	var surface_segments: Array = []
+	for i in segments.size():
+		surface_segments.append({"size": segments[i][0], "pos": segments[i][1],
+			"kind": kinds[i]})
+	refs["surface_segments"] = surface_segments
 	for seg in segments:
 		var p := _box(village, seg[0], seg[1], Color(0.76, 0.64, 0.45))
 		p.material_override = path_mat
