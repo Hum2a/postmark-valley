@@ -94,6 +94,9 @@ var _bell_shake: float = 0.0
 var _wobble: float = 0.0  # rider wobble after a bonk, decays
 var _bonk_cooldown: float = 0.0
 var bonk_count: int = 0
+var _was_airborne: bool = false
+var _squash: float = 0.0
+var hop_count: int = 0
 
 const WHEEL_RADIUS: float = 0.35
 
@@ -550,9 +553,16 @@ func _physics_process(delta: float) -> void:
 
 	if not is_on_floor():
 		velocity.y -= 20.0 * delta
+		_was_airborne = true
 	else:
+		if _was_airborne:
+			_land()
 		# A little downward speed keeps the wheels stuck to the hill.
 		velocity.y = -1.5
+	_squash = move_toward(_squash, 0.0, delta * 5.0)
+	if _bike_body:
+		_bike_body.scale = Vector3(1.0 + 0.08 * _squash, 1.0 - 0.18 * _squash,
+			1.0 + 0.08 * _squash)
 
 	var forward: Vector3 = -global_transform.basis.z
 	velocity.x = forward.x * speed
@@ -692,3 +702,17 @@ func speed_kmh() -> float:
 	# Show the speed you are actually moving, not the speed the pedals are asking for.
 	# Bonking a wall then reads as 0 km/h instead of a stuck "50".
 	return Vector2(velocity.x, velocity.z).length() * 3.6
+
+func launch_hop(strength: float) -> void:
+	# Small, safe air time off a bump lip (MUD-165). Floor snap is paused
+	# so the bike actually leaves the ground, restored on landing.
+	velocity.y = clampf(strength, 1.2, 3.2)
+	floor_snap_length = 0.0
+	_was_airborne = true
+	hop_count += 1
+
+
+func _land() -> void:
+	_was_airborne = false
+	_squash = 1.0
+	floor_snap_length = floor_snap

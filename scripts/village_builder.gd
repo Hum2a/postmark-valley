@@ -1006,6 +1006,16 @@ func _clouds_make(village: Node3D) -> void:
 # --- extra detail & atmosphere -------------------------------------------------
 
 func _details(village: Node3D) -> void:
+	# Gentle bump lips (MUD-165): low dirt wedges you can hop off at speed.
+	# Visual only — the hop itself is a trigger in Main, so landing can
+	# never wedge you against the lip.
+	var bump_spots: Array = [Vector3(-18, 0, -13), Vector3(8, 0, 8), Vector3(20, 0, 10)]
+	refs["bump_spots"] = bump_spots
+	for spot in bump_spots:
+		var lip := _box(village, Vector3(2.6, 0.22, 1.1), spot + Vector3(0, 0.08, 0),
+			Color(0.62, 0.5, 0.34))
+		lip.rotation.x = deg_to_rad(-14.0)
+		lip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_instanced_planting(village)
 	# Bunting over the green: two sagging strings of coloured pennants.
 	_bunting(village, Vector3(-6.5, 3.4, -3.5), Vector3(6.5, 3.4, 7.5))
