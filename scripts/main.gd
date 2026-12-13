@@ -16,6 +16,7 @@ const DialogueScript := preload("res://scripts/dialogue.gd")
 const VillageBuilderScript := preload("res://scripts/village_builder.gd")
 const AudioManagerScript := preload("res://scripts/audio_manager.gd")
 const UiTheme: Theme = preload("res://assets/ui/theme.tres")
+const QualityPresetsScript := preload("res://scripts/quality_presets.gd")
 
 enum GameState { TITLE, PLAYING, PAUSED, SUMMARY }
 
@@ -67,6 +68,7 @@ var _dialogue_open: bool = false
 var _positional_audio: Array = []
 var _title_camera: Camera3D
 var _title_angle: float = 0.6
+var current_quality: String = "Medium"
 var _round_started_at: float = 0.0
 var _elapsed: float = 0.0
 var _gate_angle: float = 0.0
@@ -901,6 +903,29 @@ func _restore_bike_camera() -> void:
 		bike_camera.current = true
 
 
+func apply_quality(preset_name: String) -> void:
+	if not QualityPresetsScript.PRESETS.has(preset_name):
+		preset_name = "Medium"
+	current_quality = preset_name
+	var preset: Dictionary = QualityPresetsScript.PRESETS[preset_name]
+	RenderingServer.directional_shadow_atlas_set_size(
+		int(preset["shadow_atlas"]), true)
+	get_viewport().msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X,
+		Viewport.MSAA_4X, Viewport.MSAA_8X][clampi(
+			[0, 2, 4, 8].find(int(preset["msaa"])), 0, 3)]
+	if sun:
+		sun.shadow_blur = float(preset["shadow_blur"])
+	if environment:
+		environment.glow_enabled = bool(preset["glow"])
+	if village.has("seasonal_particles"):
+		for key in village["seasonal_particles"]:
+			var node: Node = village["seasonal_particles"][key]
+			if node is GPUParticles3D:
+				(node as GPUParticles3D).amount_ratio = float(preset["particle_ratio"])
+	if village.has("grass") and season_manager.current_season != SeasonManagerScript.Season.WINTER:
+		(village["grass"] as Node3D).visible = bool(preset["grass"])
+
+
 # --- HUD & menus -------------------------------------------------------------------
 
 func _style(bg: Color, radius: int = 12) -> StyleBoxFlat:
@@ -1426,6 +1451,13 @@ func _autotest_tick() -> void:
 			_show_confirm("Test?", func() -> void: pass)
 			_autotest_check(_confirm_panel.visible, "quit/new-game confirm dialog shows")
 			_show_panel(_confirm_panel, false, false)
+			apply_quality("Low")
+			_autotest_check(get_viewport().msaa_3d == Viewport.MSAA_DISABLED
+				and current_quality == "Low", "Low preset disables MSAA")
+			apply_quality("High")
+			_autotest_check(get_viewport().msaa_3d == Viewport.MSAA_4X,
+				"High preset uses 4x MSAA")
+			apply_quality("Medium")
 		1:
 			_teleport_bike(village["pickup_point"])
 			_interact()
