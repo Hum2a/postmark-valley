@@ -11,7 +11,10 @@ signal parcel_delivered(home_id: String, delivered: int, total: int)
 signal all_delivered
 signal trust_unlocked
 
-const PARCELS_PER_DAY: int = 3
+const PARCELS_PER_DAY: int = 3  # Day 1 size; see ROUND_RAMP
+# Round generator v2 (MUD-188): stops per day, gentle ramp over the week.
+# Ready for 12-15 addresses: count is capped by how many homes exist.
+const ROUND_RAMP: Array[int] = [3, 3, 4, 4, 5, 5, 6]
 const ResidentDataScript := preload("res://scripts/resident_data.gd")
 
 # Loaded from data files, kept under the old names so callers don't change.
@@ -93,14 +96,45 @@ func _ready() -> void:
 	start_day(1)
 
 
+func round_size_for_day(day: int) -> int:
+	var ramped := ROUND_RAMP[clampi(day - 1, 0, ROUND_RAMP.size() - 1)]
+	return mini(ramped, HOME_IDS.size())
+
+
+func story_targets_for_day(day: int) -> Array[String]:
+	var story: Array[String] = []
+	for entry in ResidentDataScript.all():
+		if entry.get("story_days", []).has(day) or entry.get("story_days", []).has(float(day)):
+			story.append(str(entry["home_id"]))
+	return story
+
+
 func targets_for_day(day: int) -> Array[String]:
-	# Deterministic rotation: every home gets parcels regularly, and the
-	# combination changes day to day. Day 1 is the original three cottages.
+	# Deterministic per day (same day = same round): story stops first,
+	# then a strided rotation through all residents for variety.
+	var count := round_size_for_day(day)
 	var targets: Array[String] = []
-	var start := (day - 1) * 2 % HOME_IDS.size()
-	for i in PARCELS_PER_DAY:
-		targets.append(HOME_IDS[(start + i) % HOME_IDS.size()])
+	for home_id in story_targets_for_day(day):
+		if targets.size() < count and not targets.has(home_id):
+			targets.append(home_id)
+	var start := (day - 1) * 2 % maxi(1, HOME_IDS.size())
+	var stride := maxi(1, HOME_IDS.size() / maxi(1, count))
+	var i := 0
+	while targets.size() < count and i < HOME_IDS.size() * 2:
+		var home_id := HOME_IDS[(start + i * stride) % HOME_IDS.size()]
+		if not targets.has(home_id):
+			targets.append(home_id)
+		i += 1
 	return targets
+
+
+func parcels_total() -> int:
+	return todays_targets.size()
+
+
+func estimated_round_minutes(day: int) -> int:
+	# Rough pacing target: ~8 minutes early week, ~15 by the final day.
+	return 2 + round_size_for_day(day) * 2
 
 
 func start_day(day: int) -> void:
@@ -129,7 +163,7 @@ func pick_up_parcels() -> bool:
 	if not can_pick_up():
 		return false
 	picked_up_today = true
-	parcels_in_satchel = PARCELS_PER_DAY - delivered_count()
+	parcels_in_satchel = parcels_total() - delivered_count()
 	parcels_picked_up.emit(parcels_in_satchel)
 	return true
 
@@ -150,7 +184,7 @@ func deliver(home_id: String) -> bool:
 	if total_delivered_ever == 1 and not garden_shortcut_open:
 		garden_shortcut_open = true
 		opened_gate = true
-	parcel_delivered.emit(home_id, delivered_count(), PARCELS_PER_DAY)
+	parcel_delivered.emit(home_id, delivered_count(), parcels_total())
 	if opened_gate:
 		trust_unlocked.emit()
 	if is_round_complete():
@@ -175,7 +209,7 @@ func remaining_targets() -> Array[String]:
 
 
 func is_round_complete() -> bool:
-	return delivered_count() >= PARCELS_PER_DAY
+	return parcels_total() > 0 and delivered_count() >= parcels_total()
 
 
 func home_name(home_id: String) -> String:
@@ -218,8 +252,8 @@ func load_state_dict(state: Dictionary) -> void:
 	for home_id in saved_targets:
 		if HOME_IDS.has(str(home_id)):
 			todays_targets.append(str(home_id))
-	if todays_targets.size() != PARCELS_PER_DAY:
-		todays_targets = targets_for_day(1)
+	if todays_targets.is_empty():
+		todays_targets = targets_for_day(current_day)
 	current_day = int(state.get("current_day", current_day))
 	var saved_mail: Dictionary = state.get("todays_mail", {})
 	todays_mail.clear()

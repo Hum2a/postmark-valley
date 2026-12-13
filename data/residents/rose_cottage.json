@@ -13,5 +13,9 @@
       "You've a kind face. The village notices things like that."
     ],
     "gate_line": "The garden gate's open for you now — mind my roses as you pass."
-  }
+  },
+  "story_days": [
+    1,
+    7
+  ]
 }
