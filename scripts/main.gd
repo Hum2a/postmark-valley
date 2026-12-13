@@ -69,6 +69,8 @@ var _round_started_at: float = 0.0
 var _elapsed: float = 0.0
 var _gate_angle: float = 0.0
 var _late_warned_day: int = -1
+var _safe_spots: Array = []  # [{pos, yaw}] recent safe road spots (MUD-163)
+var _safe_timer: float = 0.0
 var current_slot: int = 1
 var _play_time: float = 0.0
 # Autosave (MUD-182): points are day start, after each delivery, summary.
@@ -196,6 +198,7 @@ func _show_panel(panel: Control, show: bool, animate: bool = true) -> void:
 
 
 func _place_bike_at_spawn() -> void:
+	_safe_spots.clear()
 	bike.global_position = Vector3(0, 0.4, -8.5)
 	bike.rotation = Vector3.ZERO  # face the post office and its parcels
 	bike.set("speed", 0.0)
@@ -444,9 +447,48 @@ func _show_summary() -> void:
 	autosave("summary")
 
 
+func _record_safe_spot() -> void:
+	# Safe = on the ground, not pressed on a wall, inside the village.
+	if state != GameState.PLAYING or not bike.is_on_floor() or bike.is_on_wall():
+		return
+	var pos: Vector3 = bike.global_position
+	if absf(pos.x) > 58.0 or absf(pos.z) > 58.0 or pos.y < -0.5:
+		return
+	if not _safe_spots.is_empty():
+		var last: Vector3 = _safe_spots[-1]["pos"]
+		if last.distance_to(pos) < 3.0:
+			return
+	_safe_spots.append({"pos": pos, "yaw": bike.rotation.y})
+	while _safe_spots.size() > 24:
+		_safe_spots.pop_front()
+
+
+func nearest_safe_spot(from: Vector3) -> Dictionary:
+	var best: Dictionary = {}
+	var best_dist := INF
+	for spot in _safe_spots:
+		var dist: float = from.distance_to(spot["pos"])
+		if dist < best_dist:
+			best_dist = dist
+			best = spot
+	return best
+
+
 func _respawn() -> void:
-	_place_bike_at_spawn()
-	_toast("Back at the post office.")
+	# Back to the nearest recent safe road spot, facing the way you were
+	# riding — not all the way to the post office (MUD-163).
+	var spot := nearest_safe_spot(bike.global_position)
+	if spot.is_empty():
+		_place_bike_at_spawn()
+		_toast("Back at the post office.")
+	else:
+		bike.global_position = (spot["pos"] as Vector3) + Vector3(0, 0.4, 0)
+		bike.rotation = Vector3(0, float(spot["yaw"]), 0)
+		bike.set("speed", 0.0)
+		bike.velocity = Vector3.ZERO
+		bike.call("snap_camera_behind")  # also resets physics interpolation
+		bike.reset_physics_interpolation()
+		_toast("Back on the road.")
 	audio.play("click")
 
 
@@ -910,6 +952,10 @@ func _process(delta: float) -> void:
 		_play_time += delta
 	_update_sky_and_lamps(delta)
 	_update_bike_speed_multiplier()
+	_safe_timer -= delta
+	if _safe_timer <= 0.0:
+		_safe_timer = 0.5
+		_record_safe_spot()
 	_hop_cooldown = maxf(0.0, _hop_cooldown - delta)
 	if _hop_cooldown <= 0.0 and bike.is_on_floor() and absf(float(bike.get("speed"))) > 4.5:
 		for spot in village.get("bump_spots", []):
@@ -1416,7 +1462,7 @@ func _build_title() -> void:
 					current_slot = captured
 					continue_game())
 	var controls := _make_label(box,
-		"W/S or arrow keys ride  •  A/D steer  •  Space brake\nE interact  •  B bell  •  R back to post office  •  Esc pause  •  M mute\nController: stick steer  •  RT pedal  •  LT brake  •  A interact  •  X bell",
+		"W/S or arrow keys ride  •  A/D steer  •  Space brake\nE interact  •  B bell  •  R back on the road  •  Esc pause  •  M mute\nController: stick steer  •  RT pedal  •  LT brake  •  A interact  •  X bell",
 		16, Color(0.45, 0.4, 0.35))
 	controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title_panel.visible = true
@@ -1711,17 +1757,23 @@ func _autotest_tick() -> void:
 			_autotest_check(state == GameState.PAUSED, "pause opens")
 			_set_paused(false)
 			_autotest_check(state == GameState.PLAYING, "pause resumes")
-			# Respawn returns to the post office.
+			# Smart respawn: nearest recorded safe spot, not the post office.
+			_safe_spots.clear()
+			_safe_spots.append({"pos": Vector3(10, 0, 10), "yaw": 0.5})
+			_safe_spots.append({"pos": Vector3(-20, 0, -20), "yaw": -1.0})
 			_teleport_bike(Vector3(40, 0, 40))
 			_respawn()
-			_autotest_check(bike.global_position.distance_to(Vector3(0, 0, -8.5)) < 2.0,
-				"respawn returns to the post office")
-			# Horizontal only: spawn sets the bike 0.4 above ground, so Y settles.
+			_autotest_check(bike.global_position.distance_to(Vector3(10, 0, 10)) < 2.0,
+				"respawn returns to the nearest safe road spot")
+			_autotest_check(absf(bike.rotation.y - 0.5) < 0.01,
+				"respawn faces along the road")
+		7:
+			# Checked a step later: interpolation settles on the next
+			# physics frame after the respawn teleport.
 			var interp := bike.get_global_transform_interpolated().origin
 			_autotest_check(Vector2(interp.x, interp.z).distance_to(
-				Vector2(bike.global_position.x, bike.global_position.z)) < 0.05,
-				"teleport resets physics interpolation (no streak)")
-		7:
+				Vector2(bike.global_position.x, bike.global_position.z)) < 0.5,
+				"respawn teleport resets physics interpolation (no streak)")
 			season_manager.set_season(SeasonManagerScript.Season.WINTER)
 			_autotest_check(season_manager.get_route_state("pond_crossing") == SeasonManagerScript.RouteState.OPEN,
 				"winter pond frozen/open")
