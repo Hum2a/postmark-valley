@@ -18,6 +18,7 @@ const VillageBuilderScript := preload("res://scripts/village_builder.gd")
 const AudioManagerScript := preload("res://scripts/audio_manager.gd")
 const UiTheme: Theme = preload("res://assets/ui/theme.tres")
 const QualityPresetsScript := preload("res://scripts/quality_presets.gd")
+const InputBindingsScript := preload("res://scripts/input_bindings.gd")
 
 enum GameState { TITLE, PLAYING, PAUSED, SUMMARY }
 
@@ -126,6 +127,8 @@ func _ready() -> void:
 	_setup_title_camera()
 	_setup_positional_audio()
 	_load_settings()
+	if typeof(settings.get("bindings", null)) == TYPE_DICTIONARY:
+		InputBindingsScript.apply_saved(settings["bindings"])
 	_setup_ui()
 	_apply_graphics_settings()
 	_hud_hidden = bool(settings.get("hud_hidden", false))
@@ -195,19 +198,9 @@ func _place_bike_at_spawn() -> void:
 # --- input -------------------------------------------------------------------
 
 func _setup_input() -> void:
-	_add_keys("pedal_forward", [KEY_W, KEY_UP])
-	_add_keys("pedal_back", [KEY_S, KEY_DOWN])
-	_add_keys("steer_left", [KEY_A, KEY_LEFT])
-	_add_keys("steer_right", [KEY_D, KEY_RIGHT])
-	_add_keys("brake", [KEY_SPACE])
-	_add_keys("interact", [KEY_E, KEY_ENTER])
-	_add_keys("bell", [KEY_B])
-	_add_keys("pause_game", [KEY_ESCAPE, KEY_P])
-	_add_keys("respawn", [KEY_R])
-	_add_keys("mute", [KEY_M])
-	_add_keys("hide_hud", [KEY_H])
-	_add_keys("save_game", [KEY_F5])
-	_add_keys("load_game", [KEY_F9])
+	# Defaults (keyboard + controller) live in input_bindings.gd; the
+	# player's saved rebindings are layered on in _ready (#62).
+	InputBindingsScript.apply_defaults()
 
 
 func _add_keys(action_name: String, keys: Array) -> void:
@@ -220,6 +213,9 @@ func _add_keys(action_name: String, keys: Array) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if _rebinding_action != "":
+		_capture_rebind(event)
+		return
 	if event.is_action_pressed("hide_hud"):
 		set_hud_hidden(not _hud_hidden)
 		return
@@ -1268,6 +1264,7 @@ func _build_settings() -> void:
 	_build_graphics_rows(_settings_box)
 	_build_audio_rows(_settings_box)
 	_build_camera_rows(_settings_box)
+	_build_controls_rows(_settings_box)
 	_make_button(box, "Back", func() -> void: _close_settings())
 
 
@@ -1672,6 +1669,8 @@ func _autotest_tick() -> void:
 	match _autotest_step:
 		0:
 			_autotest_check(state == GameState.TITLE, "game starts on the title screen")
+			_autotest_check(InputBindingsScript.self_test().is_empty(),
+				"control rebinding: rebind, save, restore, reset (#62)")
 			_autotest_check(_title_camera != null and _title_camera.current,
 				"title screen shows the living village (title camera active)")
 			_autotest_check(not bike.controls_enabled, "bike is parked on the title screen")
@@ -2066,3 +2065,67 @@ func _autotest_check(ok: bool, what: String) -> void:
 		print("AUTOTEST FAIL: ", what)
 		_autotest_failed = true
 		get_tree().quit(1)
+
+
+# --- control rebinding (#62) ---------------------------------------------------
+
+var _rebinding_action: String = ""
+var _rebind_buttons: Dictionary = {}
+
+
+func _build_controls_rows(box: VBoxContainer) -> void:
+	var heading := _make_label(box, "Controls (click, then press a key or pad button)",
+		22, Color(0.45, 0.16, 0.14))
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for action in InputBindingsScript.ACTIONS:
+		var row := HBoxContainer.new()
+		box.add_child(row)
+		var label := _make_label(row, InputBindingsScript.ACTIONS[action]["label"],
+			17, Color(0.32, 0.27, 0.22))
+		label.custom_minimum_size = Vector2(170, 0)
+		var button := Button.new()
+		button.custom_minimum_size = Vector2(230, 38)
+		button.text = InputBindingsScript.binding_label(action)
+		button.pressed.connect(func() -> void:
+			_rebinding_action = action
+			button.text = "Press a key / pad button… (Esc cancels)")
+		row.add_child(button)
+		_rebind_buttons[action] = button
+	_make_button(box, "Reset controls to defaults", func() -> void:
+		InputBindingsScript.apply_defaults()
+		settings.erase("bindings")
+		_save_settings()
+		_refresh_rebind_buttons()
+		_toast("Controls reset to defaults."))
+
+
+func _refresh_rebind_buttons() -> void:
+	for action in _rebind_buttons:
+		(_rebind_buttons[action] as Button).text = \
+			InputBindingsScript.binding_label(action)
+
+
+func _capture_rebind(event: InputEvent) -> void:
+	var action := _rebinding_action
+	if event is InputEventKey and (event as InputEventKey).pressed \
+			and not (event as InputEventKey).echo:
+		_rebinding_action = ""
+		if (event as InputEventKey).physical_keycode == KEY_ESCAPE:
+			_refresh_rebind_buttons()
+			return
+		var conflict: String = InputBindingsScript.rebind(action, event)
+		settings["bindings"] = InputBindingsScript.serialize()
+		_save_settings()
+		_refresh_rebind_buttons()
+		if conflict != "":
+			_toast("That input was taken from %s." % \
+				InputBindingsScript.ACTIONS[conflict]["label"])
+	elif event is InputEventJoypadButton and (event as InputEventJoypadButton).pressed:
+		_rebinding_action = ""
+		var conflict2: String = InputBindingsScript.rebind(action, event)
+		settings["bindings"] = InputBindingsScript.serialize()
+		_save_settings()
+		_refresh_rebind_buttons()
+		if conflict2 != "":
+			_toast("That button was taken from %s." % \
+				InputBindingsScript.ACTIONS[conflict2]["label"])
