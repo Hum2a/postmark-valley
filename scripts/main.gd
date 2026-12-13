@@ -62,6 +62,13 @@ var _gate_angle: float = 0.0
 var _late_warned_day: int = -1
 var current_slot: int = 1
 var _play_time: float = 0.0
+# Autosave (MUD-182): points are day start, after each delivery, summary.
+const AUTOSAVE_POINTS: Array[String] = ["day_start", "delivery", "summary"]
+var autosave_count: int = 0
+var last_autosave_reason: String = ""
+var _autosave_label: Label
+var _autosave_icon: Label
+var _autosave_timer: float = 0.0
 
 var _autotest: bool = false
 var _autotest_step: int = 0
@@ -267,7 +274,7 @@ func start_next_day() -> void:
 	bike.set("controls_enabled", true)
 	day_cycle.set("paused", false)
 	_round_started_at = _elapsed
-	save_game()
+	autosave("day_start")
 	audio.play("complete")
 	_toast("Day %d — %s. New parcels are waiting at the post office." % [
 		day_cycle.day, season_manager.season_name()])
@@ -314,7 +321,7 @@ func _show_summary() -> void:
 			func(id: String) -> String: return delivery_manager.home_name(id)))]
 	_show_panel(_summary_panel, true)
 	audio.play("complete")
-	save_game()
+	autosave("summary")
 
 
 func _respawn() -> void:
@@ -424,6 +431,21 @@ func _on_parcels_picked_up(_count: int) -> void:
 
 func _on_parcel_delivered(_home_id: String, _delivered: int, _total: int) -> void:
 	_refresh_markers()
+	autosave("delivery")
+
+
+# Shows the spinning icon, saves to the current slot, keeps the icon up
+# briefly so players know not to quit mid-save. No off switch (per ticket).
+func autosave(reason: String) -> bool:
+	last_autosave_reason = reason
+	if _autosave_label:
+		_autosave_label.visible = true
+		_autosave_icon.visible = true
+	_autosave_timer = 0.9
+	var ok := save_game()
+	if ok:
+		autosave_count += 1
+	return ok
 
 
 func _on_all_delivered() -> void:
@@ -637,6 +659,14 @@ func _process(delta: float) -> void:
 	_update_bike_speed_multiplier()
 	_animate_world(delta)
 	_update_hud()
+	if _autosave_timer > 0.0:
+		_autosave_timer -= delta
+		if _autosave_icon:
+			_autosave_icon.rotation = _elapsed * 6.0
+			if _autosave_timer <= 0.0:
+				_autosave_label.visible = false
+				_autosave_icon.visible = false
+				_autosave_icon.rotation = 0.0
 	if _toast_timer > 0.0:
 		_toast_timer -= delta
 		_toast_label.modulate.a = clampf(minf((4.5 - _toast_timer) * 5.0, _toast_timer * 2.2), 0.0, 1.0)
@@ -915,6 +945,21 @@ func _setup_ui() -> void:
 	_toast_label.offset_top = 72
 	_toast_label.custom_minimum_size = Vector2(840, 0)
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_autosave_icon = _make_label(_hud, "↻", 22, Color(1.0, 0.95, 0.8))
+	_autosave_icon.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_autosave_icon.offset_left = -190
+	_autosave_icon.offset_right = -162
+	_autosave_icon.offset_top = 10
+	_autosave_icon.pivot_offset = Vector2(14, 14)
+	_autosave_icon.visible = false
+	_autosave_label = _make_label(_hud, "Autosaving…", 18, Color(1.0, 0.95, 0.8))
+	_autosave_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_autosave_label.offset_left = -190
+	_autosave_label.offset_right = -14
+	_autosave_label.offset_top = 12
+	_autosave_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_autosave_label.pivot_offset = Vector2(12, 12)
+	_autosave_label.visible = false
 	_prompt_label = _make_label(_hud, "", 24, Color(1.0, 0.9, 0.55))
 	_prompt_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_prompt_label.offset_left = -300
@@ -1290,6 +1335,11 @@ func _autotest_tick() -> void:
 				"slot metadata has day, season, play time, timestamp")
 			_autotest_check(load_game(2) and current_slot == 2, "load from slot 2")
 			current_slot = 1
+			# MUD-182: autosave points + icon.
+			_autotest_check(autosave_count >= 3 and last_autosave_reason in AUTOSAVE_POINTS,
+				"autosaved at day start / delivery / summary (%d times)" % autosave_count)
+			_autotest_check(autosave("delivery") and _autosave_label.visible,
+				"autosave icon shows during the save")
 			_autotest_step = 12
 			_feel_state = 0
 			return
