@@ -170,6 +170,53 @@ func _setup_input() -> void:
 	_add_keys("mute", [KEY_M])
 	_add_keys("save_game", [KEY_F5])
 	_add_keys("load_game", [KEY_F9])
+	_setup_joypad()
+
+
+func _setup_joypad() -> void:
+	# Controller bindings alongside the keyboard (MUD-159). Xbox names;
+	# PlayStation pads map to the same positions in Godot.
+	# Left stick + d-pad steer, right trigger pedals, left trigger brakes.
+	_add_joy_axis("steer_left", JOY_AXIS_LEFT_X, -1.0)
+	_add_joy_axis("steer_right", JOY_AXIS_LEFT_X, 1.0)
+	_add_joy_button("steer_left", JOY_BUTTON_DPAD_LEFT)
+	_add_joy_button("steer_right", JOY_BUTTON_DPAD_RIGHT)
+	_add_joy_axis("pedal_forward", JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	_add_joy_button("pedal_forward", JOY_BUTTON_DPAD_UP)
+	_add_joy_axis("brake", JOY_AXIS_TRIGGER_LEFT, 1.0)
+	_add_joy_button("pedal_back", JOY_BUTTON_B)
+	_add_joy_button("pedal_back", JOY_BUTTON_DPAD_DOWN)
+	_add_joy_button("interact", JOY_BUTTON_A)
+	_add_joy_button("bell", JOY_BUTTON_X)
+	_add_joy_button("respawn", JOY_BUTTON_Y)
+	_add_joy_button("pause_game", JOY_BUTTON_START)
+	_add_joy_button("mute", JOY_BUTTON_BACK)
+
+
+func _add_joy_button(action_name: String, button: int) -> void:
+	if not InputMap.has_action(action_name):
+		InputMap.add_action(action_name)
+	var ev := InputEventJoypadButton.new()
+	ev.button_index = button
+	InputMap.action_add_event(action_name, ev)
+
+
+func _add_joy_axis(action_name: String, axis: int, direction: float) -> void:
+	if not InputMap.has_action(action_name):
+		InputMap.add_action(action_name)
+	# A deadzone so a resting stick/trigger never steers or pedals by itself.
+	InputMap.action_set_deadzone(action_name, 0.18)
+	var ev := InputEventJoypadMotion.new()
+	ev.axis = axis
+	ev.axis_value = direction
+	InputMap.action_add_event(action_name, ev)
+
+
+func action_has_joypad(action_name: String) -> bool:
+	for ev in InputMap.action_get_events(action_name):
+		if ev is InputEventJoypadButton or ev is InputEventJoypadMotion:
+			return true
+	return false
 
 
 func _add_keys(action_name: String, keys: Array) -> void:
@@ -958,7 +1005,7 @@ func _build_title() -> void:
 	_continue_button = _make_button(box, "Continue", func() -> void: continue_game())
 	_continue_button.visible = FileAccess.file_exists(SAVE_PATH)
 	var controls := _make_label(box,
-		"W/S or arrow keys ride  •  A/D steer  •  Space brake\nE interact  •  B bell  •  R back to post office  •  Esc pause  •  M mute",
+		"W/S or arrow keys ride  •  A/D steer  •  Space brake\nE interact  •  B bell  •  R back to post office  •  Esc pause  •  M mute\nController: stick steer  •  RT pedal  •  LT brake  •  A interact  •  X bell",
 		16, Color(0.45, 0.4, 0.35))
 	controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title_panel.visible = true
@@ -1252,6 +1299,10 @@ func _autotest_tick() -> void:
 			season_manager.set_season(SeasonManagerScript.Season.SUMMER)
 			_autotest_check((village["flowers"][0] as Node3D).visible, "flowers return in summer")
 		11:
+			for action in ["pedal_forward", "pedal_back", "steer_left", "steer_right",
+					"brake", "interact", "bell", "pause_game", "respawn", "mute"]:
+				_autotest_check(action_has_joypad(action),
+					"controller binding exists for %s" % action)
 			_autotest_step = 12
 			_feel_state = 0
 			return
