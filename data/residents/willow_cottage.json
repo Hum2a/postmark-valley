@@ -1,0 +1,33 @@
+{
+  "order": 6,
+  "home_id": "willow_cottage",
+  "home_name": "Willow Cottage",
+  "resident_name": "Ada",
+  "person_id": "ada",
+  "placeholder_name": true,
+  "dialogue": {
+    "name": "Ada",
+    "lines": [
+      "New lane, same postman. You're a sight for sore eyes.",
+      "Willow bends but never breaks. Bit like this village."
+    ],
+    "gate_line": "Word travels fast \u2014 Mabel's gate, eh?"
+  },
+  "story_days": [
+    2
+  ],
+  "schedule": [
+    {
+      "from_hour": 8,
+      "place": "home"
+    },
+    {
+      "from_hour": 12,
+      "place": "green"
+    },
+    {
+      "from_hour": 16,
+      "place": "home"
+    }
+  ]
+}

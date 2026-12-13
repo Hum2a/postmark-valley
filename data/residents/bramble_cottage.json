@@ -1,0 +1,33 @@
+{
+  "order": 8,
+  "home_id": "bramble_cottage",
+  "home_name": "Bramble Cottage",
+  "resident_name": "Noor",
+  "person_id": "noor",
+  "placeholder_name": true,
+  "dialogue": {
+    "name": "Noor",
+    "lines": [
+      "Brambles took my fence again. Blackberries are the apology.",
+      "Every parcel feels like a small festival."
+    ],
+    "gate_line": "Word travels fast \u2014 Mabel's gate, eh?"
+  },
+  "story_days": [
+    4
+  ],
+  "schedule": [
+    {
+      "from_hour": 8,
+      "place": "home"
+    },
+    {
+      "from_hour": 12,
+      "place": "green"
+    },
+    {
+      "from_hour": 16,
+      "place": "home"
+    }
+  ]
+}
