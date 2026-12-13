@@ -1936,6 +1936,9 @@ func _autotest_tick() -> void:
 				and meta2.has("season") and meta2.has("play_time") and meta2.has("timestamp"),
 				"slot metadata has day, season, play time, timestamp")
 			_autotest_check(load_game(2) and current_slot == 2, "load from slot 2")
+			# MUD-181: fault scenarios use a separate scratch directory, not these slots.
+			for check in preload("res://tools/save_recovery_test.gd").run():
+				_autotest_check(check["ok"], check["words"])
 			current_slot = 1
 			# MUD-182: autosave points + icon.
 			_autotest_check(autosave_count >= 3 and last_autosave_reason in AUTOSAVE_POINTS,
