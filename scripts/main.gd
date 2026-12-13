@@ -35,6 +35,7 @@ const RichPresenceScript := preload("res://scripts/rich_presence.gd")
 const DemoModeScript := preload("res://scripts/demo_mode.gd")
 const CameraPathScript := preload("res://scripts/camera_path.gd")
 const LogCaptureScript := preload("res://scripts/log_capture.gd")
+const AnalyticsOptInScript := preload("res://scripts/analytics_opt_in.gd")
 
 enum GameState { TITLE, PLAYING, PAUSED, SUMMARY }
 
@@ -46,6 +47,7 @@ var audio: Node
 var steam: Node
 var achievements: Node
 var rich_presence: Node
+var analytics: Node
 var bike: CharacterBody3D
 var village: Dictionary = {}
 var sun: DirectionalLight3D
@@ -135,7 +137,8 @@ func _ready() -> void:
 	steam = SteamManagerScript.new()
 	achievements = AchievementsScript.new()
 	rich_presence = RichPresenceScript.new()
-	for node in [season_manager, delivery_manager, day_cycle, dialogue, audio, steam, achievements, rich_presence]:
+	analytics = AnalyticsOptInScript.new()
+	for node in [season_manager, delivery_manager, day_cycle, dialogue, audio, steam, achievements, rich_presence, analytics]:
 		add_child(node)
 	_setup_lighting()
 	var builder := VillageBuilderScript.new()
@@ -165,6 +168,8 @@ func _ready() -> void:
 	_restore_window()
 	achievements.setup(steam)
 	rich_presence.setup(steam)
+	analytics.set_consent(bool(settings.get("analytics_consent", false)))
+	analytics.record("session_start", {"version": SaveCloudScript.GAME_VERSION, "os": OS.get_name()})
 	steam.overlay_toggled.connect(_on_overlay_toggled)
 	_update_rich_presence("title")
 	achievements.unlocked.connect(func(_id: String, display: String) -> void:
@@ -1405,6 +1410,7 @@ func _build_settings() -> void:
 	_build_accessibility_rows(_settings_box)
 	_build_display_rows(_settings_box)
 	_build_support_rows(_settings_box)
+	_build_privacy_rows(_settings_box)
 	_make_button(box, "Back", func() -> void: _close_settings())
 
 
@@ -1810,6 +1816,8 @@ func _autotest_tick() -> void:
 	match _autotest_step:
 		0:
 			_autotest_check(state == GameState.TITLE, "game starts on the title screen")
+			_autotest_check(analytics.self_test().is_empty(),
+				"analytics opt-in: off by default, local queue, no send (#134)")
 			_autotest_check(LogCaptureScript.self_test(
 				SaveCloudScript.GAME_VERSION).is_empty(),
 				"file logging + rotation + version banner (#130)")
@@ -2738,3 +2746,30 @@ func _build_support_rows(box: VBoxContainer) -> void:
 			_toast("Logs folder opened — attach godot.log to bug reports.")
 		else:
 			_toast("Logs live in: " + LogCaptureScript.log_dir_absolute()))
+
+
+# --- privacy / analytics opt-in (#134) -----------------------------------------
+# Off by default; turning it on asks first with the exact data list.
+# No network sending exists yet (see analytics_opt_in.gd header).
+
+func _build_privacy_rows(box: VBoxContainer) -> void:
+	var heading := _make_label(box, "Privacy", 22, Color(0.45, 0.16, 0.14))
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var check := CheckBox.new()
+	check.text = "Share anonymous statistics & crash reports (opt-in)"
+	check.set_pressed_no_signal(bool(settings.get("analytics_consent", false)))
+	check.toggled.connect(func(on: bool) -> void:
+		if on:
+			check.set_pressed_no_signal(false)
+			_show_confirm(AnalyticsOptInScript.consent_text(), func() -> void:
+				settings["analytics_consent"] = true
+				_save_settings()
+				analytics.set_consent(true)
+				check.set_pressed_no_signal(true)
+				_toast("Thanks — anonymous stats on. Off any time here."))
+		else:
+			settings["analytics_consent"] = false
+			_save_settings()
+			analytics.set_consent(false)
+			_toast("Stats off — queued data deleted."))
+	box.add_child(check)
