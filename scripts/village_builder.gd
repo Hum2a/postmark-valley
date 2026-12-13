@@ -38,6 +38,7 @@ func build(parent: Node3D) -> Dictionary:
 	_people(village)
 	_nature(village)
 	_details(village)
+	_layout_readability(village)
 	_atmosphere(village)
 	_clouds_make(village)
 	refs["foliage_materials"] = _foliage_mats
@@ -439,6 +440,14 @@ func _paths(village: Node3D) -> void:
 		[Vector3(14, 0.06, 3.0), Vector3(12, 0.03, 8)],       # garden shortcut lane
 		[Vector3(3.0, 0.06, 18), Vector3(8, 0.03, 18)],       # hilltop cottage lane
 	]
+	# Surface kinds for MUD-164: main streets are road, riverside/bridge
+	# approaches are gravel, the rest are paths.
+	var kinds := ["road", "road", "gravel", "gravel", "path", "path", "path", "path", "path"]
+	var surface_segments: Array = []
+	for i in segments.size():
+		surface_segments.append({"size": segments[i][0], "pos": segments[i][1],
+			"kind": kinds[i]})
+	refs["surface_segments"] = surface_segments
 	for seg in segments:
 		var p := _box(village, seg[0], seg[1], Color(0.76, 0.64, 0.45))
 		p.material_override = path_mat
@@ -1016,6 +1025,16 @@ func _clouds_make(village: Node3D) -> void:
 # --- extra detail & atmosphere -------------------------------------------------
 
 func _details(village: Node3D) -> void:
+	# Gentle bump lips (MUD-165): low dirt wedges you can hop off at speed.
+	# Visual only — the hop itself is a trigger in Main, so landing can
+	# never wedge you against the lip.
+	var bump_spots: Array = [Vector3(-18, 0, -13), Vector3(8, 0, 8), Vector3(20, 0, 10)]
+	refs["bump_spots"] = bump_spots
+	for spot in bump_spots:
+		var lip := _box(village, Vector3(2.6, 0.22, 1.1), spot + Vector3(0, 0.08, 0),
+			Color(0.62, 0.5, 0.34))
+		lip.rotation.x = deg_to_rad(-14.0)
+		lip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_instanced_planting(village)
 	# Bunting over the green: two sagging strings of coloured pennants.
 	_bunting(village, Vector3(-6.5, 3.4, -3.5), Vector3(6.5, 3.4, 7.5))
@@ -1035,6 +1054,54 @@ func _details(village: Node3D) -> void:
 	for x in [-37.8, -26.2]:
 		_box(village, Vector3(1.5, 1.0, 5.2), Vector3(x, 0.35, 18), Color(0.58, 0.57, 0.54), true)
 		_box(village, Vector3(1.7, 0.28, 5.5), Vector3(x, 0.92, 18), Color(0.66, 0.64, 0.6))
+
+
+# Layout readability (MUD-204): every season route is signposted at its
+# entrance, flood/ice markers show where the season bites, and plots are
+# reserved so the village can grow to 12-15 homes without moving streets.
+func _signpost(parent: Node3D, pos: Vector3, text: String, yaw_deg: float = 0.0) -> Node3D:
+	var post := Node3D.new()
+	post.position = pos
+	post.rotation.y = deg_to_rad(yaw_deg)
+	parent.add_child(post)
+	_cyl(post, 0.09, 2.4, Vector3(0, 1.2, 0), Color(0.45, 0.34, 0.24))
+	var board := _box(post, Vector3(3.4, 0.55, 0.1), Vector3(0, 2.1, 0),
+		Color(0.96, 0.93, 0.85))
+	board.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_label(post, text, Vector3(0, 2.1, 0.4), 0.34, Color(0.25, 0.2, 0.16))
+	_collide_cylinder(parent, 0.16, 2.4, pos + Vector3(0, 1.2, 0))
+	return post
+
+
+func _layout_readability(village: Node3D) -> void:
+	var signs: Array = []
+	# The 3 season routes, signposted where the choice is made.
+	signs.append(_signpost(village, Vector3(-23.5, 0, 15),
+		"Riverside Path (floods in spring)", 90.0))
+	signs.append(_signpost(village, Vector3(30.5, 0, -19),
+		"Mill Pond Crossing (winter ice)", -90.0))
+	signs.append(_signpost(village, Vector3(-15.5, 0, -7),
+		"Hill Path (icy in winter)", 180.0))
+	signs.append(_signpost(village, Vector3(2.6, 0, -4),
+		"Post Office / Village Green", 0.0))
+	refs["route_signs"] = signs
+	# Flood marker posts along the riverside path: blue band = spring waterline.
+	for z in [-12.0, 0.0, 12.0]:
+		_cyl(village, 0.09, 1.6, Vector3(-24.2, 0.8, z), Color(0.5, 0.4, 0.3))
+		_cyl(village, 0.11, 0.35, Vector3(-24.2, 1.15, z), Color(0.28, 0.55, 0.82))
+	refs["flood_markers"] = 3
+	# Reserved cottage plots: foundation outline + sign, room for 13 homes
+	# total (5 built + 8 reserved) without touching the street layout.
+	var plots: Array = [Vector3(-20, 0, -20), Vector3(-8, 0, -26),
+		Vector3(10, 0, -22), Vector3(45, 0, 4), Vector3(45, 0, -18),
+		Vector3(-40, 0, 32), Vector3(-12, 0, 32), Vector3(22, 0, 34)]
+	for pos in plots:
+		var slab := _box(village, Vector3(7, 0.12, 6), pos + Vector3(0, 0.06, 0),
+			Color(0.72, 0.68, 0.6))
+		slab.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_label(village, "Future cottage", pos + Vector3(0, 1.1, 0), 0.4,
+			Color(0.35, 0.3, 0.25))
+	refs["reserved_plots"] = plots
 
 
 func _instanced_planting(village: Node3D) -> void:

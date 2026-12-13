@@ -1,0 +1,38 @@
+{
+  "order": 4,
+  "home_id": "orchard_cottage",
+  "home_name": "Orchard Cottage",
+  "resident_name": "Priya",
+  "person_id": "priya",
+  "dialogue": {
+    "name": "Priya",
+    "lines": [
+      "Shop's open all day if you need a breather between rounds.",
+      "Orchard cottage gets the most parcels. Seeds, mostly. And jam jars.",
+      "Autumn leaves on the paths — pretty, but slippery. Brake early.",
+      "You ring that bell and half the village looks up. It's nice."
+    ],
+    "gate_line": "Everyone's talking about the garden shortcut. You're one of us now."
+  },
+  "story_days": [
+    4
+  ],
+  "schedule": [
+    {
+      "from_hour": 8,
+      "place": "shop"
+    },
+    {
+      "from_hour": 13,
+      "place": "green"
+    },
+    {
+      "from_hour": 16,
+      "place": "home"
+    },
+    {
+      "from_hour": 18,
+      "place": "shop"
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "order": 3,
+  "home_id": "hilltop_cottage",
+  "home_name": "Hilltop Cottage",
+  "resident_name": "Old Tom",
+  "person_id": "tom",
+  "dialogue": {
+    "name": "Old Tom",
+    "lines": [
+      "Hill's steeper than it looks. Keep pedalling, you'll get up her.",
+      "Sheep don't care for bicycles. Or postmen. Or much, really.",
+      "Winter makes that hill a skating rink. Slow and steady, lad.",
+      "View from the summit bench is worth the climb. Best in the valley."
+    ],
+    "gate_line": "Heard Mabel opened her gate for you. High honour, that."
+  },
+  "story_days": [
+    6
+  ],
+  "schedule": [
+    {
+      "from_hour": 8,
+      "place": "fields"
+    },
+    {
+      "from_hour": 12,
+      "place": "green"
+    },
+    {
+      "from_hour": 15,
+      "place": "home"
+    },
+    {
+      "from_hour": 18,
+      "place": "fields"
+    }
+  ]
+}

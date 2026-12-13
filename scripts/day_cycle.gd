@@ -8,6 +8,11 @@ signal day_changed(new_day: int)
 
 const HOURS_PER_REAL_SECOND: float = 1.0 / 60.0
 const DAY_START_HOUR: float = 8.0
+# The story week (MUD-184). Week shape is data, easily changed when Humza
+# decides MUD-183; this uses his example: 7 days, Monday to Sunday.
+const FINAL_DAY: int = 7
+const DAY_NAMES: Array[String] = ["Monday", "Tuesday", "Wednesday", "Thursday",
+	"Friday", "Saturday", "Sunday"]
 
 var day: int = 1
 var time_of_day: float = DAY_START_HOUR  # 0.0 - 24.0
@@ -49,3 +54,17 @@ func apply_to_sun(sun: DirectionalLight3D) -> void:
 	sun.light_energy = lerpf(0.055, 1.32, pow(daylight, 0.72))
 	var warm := clampf(1.0 - daylight / 0.42, 0.0, 1.0)
 	sun.light_color = Color(1.0, 0.96, 0.88).lerp(Color(1.0, 0.68, 0.46), warm)
+
+func day_name(for_day: int = -1) -> String:
+	if for_day < 0:
+		for_day = day
+	return DAY_NAMES[clampi(for_day - 1, 0, DAY_NAMES.size() - 1)]
+
+func is_final_day(for_day: int = -1) -> bool:
+	return (day if for_day < 0 else for_day) >= FINAL_DAY
+
+func days_left(for_day: int = -1) -> int:
+	return maxi(0, FINAL_DAY - (day if for_day < 0 else for_day))
+
+func calendar_text() -> String:
+	return "%s (Day %d of %d)" % [day_name(), mini(day, FINAL_DAY), FINAL_DAY]
