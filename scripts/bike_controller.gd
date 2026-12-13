@@ -927,6 +927,10 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo \
 			and (event as InputEventKey).physical_keycode == KEY_F3:
 		toggle_feel_overlay()
+	# Hold the right mouse button and drag to look around while riding.
+	if controls_enabled and event is InputEventMouseMotion \
+			and (event as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_RIGHT:
+		apply_camera_look((event as InputEventMouseMotion).relative)
 
 
 func _update_overlay_readout() -> void:
@@ -960,10 +964,6 @@ func apply_camera_look(relative: Vector2) -> void:
 		pitch_delta = -pitch_delta
 	_cam_orbit_pitch = clampf(_cam_orbit_pitch + pitch_delta, -0.22, 0.65)
 	_cam_idle = 0.0
-	# Hold the right mouse button and drag to look around while riding.
-	if controls_enabled and event is InputEventMouseMotion \
-			and (event as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_RIGHT:
-		apply_camera_look((event as InputEventMouseMotion).relative)
 func launch_hop(strength: float) -> void:
 	# Small, safe air time off a bump lip (MUD-165). Floor snap is paused
 	# so the bike actually leaves the ground, restored on landing.
