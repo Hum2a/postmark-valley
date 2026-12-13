@@ -7,3 +7,6 @@ builds/*
 # user://savegame.json lives outside the repo
 # OS
 .DS_Store
+
+# Steam dev only — never commit (see addons/README.md)
+steam_appid.txt

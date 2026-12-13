@@ -28,6 +28,7 @@ const PhotoModeScript := preload("res://scripts/photo_mode.gd")
 const LodScript := preload("res://scripts/lod.gd")
 const DisplayHandlingScript := preload("res://scripts/display_handling.gd")
 const SteamDeckScript := preload("res://scripts/steam_deck.gd")
+const SteamManagerScript := preload("res://scripts/steam_manager.gd")
 
 enum GameState { TITLE, PLAYING, PAUSED, SUMMARY }
 
@@ -36,6 +37,7 @@ var delivery_manager: Node
 var day_cycle: Node
 var dialogue: Node
 var audio: Node
+var steam: Node
 var bike: CharacterBody3D
 var village: Dictionary = {}
 var sun: DirectionalLight3D
@@ -121,7 +123,8 @@ func _ready() -> void:
 	day_cycle = DayCycleScript.new()
 	dialogue = DialogueScript.new()
 	audio = AudioManagerScript.new()
-	for node in [season_manager, delivery_manager, day_cycle, dialogue, audio]:
+	steam = SteamManagerScript.new()
+	for node in [season_manager, delivery_manager, day_cycle, dialogue, audio, steam]:
 		add_child(node)
 	_setup_lighting()
 	var builder := VillageBuilderScript.new()
@@ -1755,6 +1758,8 @@ func _autotest_tick() -> void:
 	match _autotest_step:
 		0:
 			_autotest_check(state == GameState.TITLE, "game starts on the title screen")
+			_autotest_check(steam.self_test().is_empty(),
+				"Steam wrapper no-ops safely without Steam (#93)")
 			_autotest_check(SteamDeckScript.self_test().is_empty(),
 				"Steam Deck detection + first-run defaults (#83)")
 			_autotest_check(DisplayHandlingScript.self_test().is_empty(),
