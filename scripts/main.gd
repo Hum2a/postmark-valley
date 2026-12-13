@@ -57,6 +57,8 @@ var _volume_slider: HSlider
 var _mute_check: CheckBox
 var _dialogue_open: bool = false
 var _positional_audio: Array = []
+var _title_camera: Camera3D
+var _title_angle: float = 0.6
 var _round_started_at: float = 0.0
 var _elapsed: float = 0.0
 var _gate_angle: float = 0.0
@@ -95,6 +97,7 @@ func _ready() -> void:
 	_place_bike_at_spawn()
 	bike.set("controls_enabled", false)
 	day_cycle.set("paused", true)
+	_setup_title_camera()
 	_setup_positional_audio()
 	_setup_ui()
 	season_manager.season_changed.connect(_on_season_changed)
@@ -223,6 +226,7 @@ func _input(event: InputEvent) -> void:
 func start_game() -> void:
 	# New round from wherever the state currently is (title screen entry).
 	state = GameState.PLAYING
+	_restore_bike_camera()
 	_show_panel(_title_panel, false)
 	_show_panel(_pause_panel, false, false)
 	_show_panel(_summary_panel, false)
@@ -636,6 +640,8 @@ func _update_sky_and_lamps(delta: float = 1.0 / 60.0) -> void:
 
 func _process(delta: float) -> void:
 	_elapsed += delta
+	if state == GameState.TITLE and _title_camera:
+		_update_title_camera(delta)
 	_update_sky_and_lamps(delta)
 	audio.set_daypart(day_cycle.time_of_day)
 	audio.update_ambience(season_manager.current_season, day_cycle.time_of_day, bike.global_position)
@@ -862,6 +868,31 @@ func _setup_positional_audio() -> void:
 			"hum", "Voice", 13.0, -16.0))
 
 
+func _setup_title_camera() -> void:
+	_title_camera = Camera3D.new()
+	_title_camera.name = "TitleCamera"
+	_title_camera.fov = 55.0
+	add_child(_title_camera)
+	_update_title_camera(0.0)
+	_title_camera.current = true
+
+
+func _update_title_camera(delta: float) -> void:
+	_title_angle += delta * 0.045
+	var radius := 36.0
+	_title_camera.global_position = Vector3(sin(_title_angle) * radius,
+		13.0 + sin(_title_angle * 0.7) * 2.5, cos(_title_angle) * radius)
+	_title_camera.look_at(Vector3(0, 2.0, 0), Vector3.UP)
+
+
+func _restore_bike_camera() -> void:
+	if _title_camera:
+		_title_camera.current = false
+	var bike_camera := bike.find_child("Camera3D", true, false) as Camera3D
+	if bike_camera:
+		bike_camera.current = true
+
+
 # --- HUD & menus -------------------------------------------------------------------
 
 func _style(bg: Color, radius: int = 12) -> StyleBoxFlat:
@@ -1002,6 +1033,7 @@ func _setup_ui() -> void:
 func _build_title() -> void:
 	var box := _centre_card("Postmark Valley")
 	_title_panel = box.get_parent().get_parent().get_parent()
+	(_title_panel as ColorRect).color = Color(0.08, 0.1, 0.16, 0.16)
 	var sub := _make_label(box, "A cosy village postman game.\nRide the round, deliver the parcels,\nwatch the seasons change the routes.",
 		20, Color(0.32, 0.27, 0.22))
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1052,6 +1084,8 @@ func _build_pause() -> void:
 	_make_button(box, "Quit to title", func() -> void:
 		_show_panel(_pause_panel, false, false)
 		state = GameState.TITLE
+		if _title_camera:
+			_title_camera.current = true
 		bike.set("controls_enabled", false)
 		day_cycle.set("paused", true)
 		_continue_button.visible = FileAccess.file_exists(SAVE_PATH)
@@ -1199,6 +1233,8 @@ func _autotest_tick() -> void:
 	match _autotest_step:
 		0:
 			_autotest_check(state == GameState.TITLE, "game starts on the title screen")
+			_autotest_check(_title_camera != null and _title_camera.current,
+				"title screen shows the living village (title camera active)")
 			_autotest_check(not bike.controls_enabled, "bike is parked on the title screen")
 			start_game()
 			_autotest_check(state == GameState.PLAYING and bike.controls_enabled,
@@ -1292,6 +1328,10 @@ func _autotest_tick() -> void:
 				if AudioServer.get_bus_effect(master_idx, i) is AudioEffectLimiter:
 					has_limiter = true
 			_autotest_check(has_limiter, "Master bus limiter prevents clipping")
+			var angle_before := _title_angle
+			_update_title_camera(1.0)
+			_autotest_check(_title_angle > angle_before,
+				"title camera pans slowly over the valley")
 		1:
 			_teleport_bike(village["pickup_point"])
 			_interact()
