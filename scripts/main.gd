@@ -79,6 +79,8 @@ var _hud_hidden: bool = false
 var _dialogue_portrait: Label
 var _dialogue_full_text: String = ""
 var _dialogue_chars: float = 0.0
+var _trust_at_day_start: int = 0
+var _summary_stamps: Label
 const DIALOGUE_COLOURS: Dictionary = {"mabel": Color(0.72, 0.35, 0.45),
 	"tom": Color(0.35, 0.5, 0.38), "priya": Color(0.85, 0.55, 0.2)}
 var _round_started_at: float = 0.0
@@ -262,6 +264,7 @@ func start_game() -> void:
 	bike.set("controls_enabled", true)
 	day_cycle.set("paused", false)
 	_round_started_at = _elapsed
+	_trust_at_day_start = delivery_manager.trust
 	audio.set_music_theme(season_manager.season_name().to_lower())
 	audio.start_music()
 	audio.play("click")
@@ -301,6 +304,7 @@ func start_next_day() -> void:
 	bike.set("controls_enabled", true)
 	day_cycle.set("paused", false)
 	_round_started_at = _elapsed
+	_trust_at_day_start = delivery_manager.trust
 	save_game()
 	audio.play("complete")
 	_toast("Day %d — %s. New parcels are waiting at the post office." % [
@@ -340,12 +344,26 @@ func _show_summary() -> void:
 	day_cycle.set("paused", true)
 	var minutes := int((_elapsed - _round_started_at) / 60.0)
 	var seconds := int(_elapsed - _round_started_at) % 60
-	_summary_label.text = "Day %d complete!\n\nParcels delivered: %d\nRound time: %d:%02d\nFinished at: %s\nVillage trust: %d\nTotal deliveries: %d\n\nTomorrow: %s" % [
-		day_cycle.day, delivery_manager.delivered_count(), minutes, seconds,
-		day_cycle.time_string(), delivery_manager.trust,
+	var stamps := ""
+	for i in delivery_manager.delivered_count():
+		stamps += "★ "
+	_summary_stamps.text = stamps.strip_edges()
+	var tomorrow_season: int = (season_manager.current_season + 1) % 4 \
+		if day_cycle.day % 3 == 0 else season_manager.current_season
+	_summary_label.text = "Day %d complete!\n\nParcels delivered: %d/%d\nTrust gained today: +%d  (village trust %d)\nRound time: %d:%02d  •  Finished at %s\nTotal deliveries: %d\n\nTomorrow (%s): %s" % [
+		day_cycle.day, delivery_manager.delivered_count(),
+		delivery_manager.PARCELS_PER_DAY,
+		delivery_manager.trust - _trust_at_day_start, delivery_manager.trust,
+		minutes, seconds, day_cycle.time_string(),
 		delivery_manager.total_delivered_ever,
+		season_manager.season_name(tomorrow_season),
 		", ".join(delivery_manager.targets_for_day(day_cycle.day + 1).map(
 			func(id: String) -> String: return delivery_manager.home_name(id)))]
+	if not _autotest:
+		_summary_stamps.scale = Vector2(0.6, 0.6)
+		_summary_stamps.pivot_offset = _summary_stamps.size * 0.5
+		create_tween().tween_property(_summary_stamps, "scale", Vector2.ONE, 0.45) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_show_panel(_summary_panel, true)
 	audio.play("complete")
 	save_game()
@@ -1423,6 +1441,8 @@ func _build_pause() -> void:
 func _build_summary() -> void:
 	var box := _centre_card("Round Complete")
 	_summary_panel = box.get_parent().get_parent().get_parent()
+	_summary_stamps = _make_label(box, "", 36, Color(0.85, 0.62, 0.15))
+	_summary_stamps.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_summary_label = _make_label(box, "", 21, Color(0.32, 0.27, 0.22))
 	_summary_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_make_button(box, "Start next day", func() -> void: start_next_day())
@@ -1734,6 +1754,10 @@ func _autotest_tick() -> void:
 			_teleport_bike(village["pickup_point"])
 			_interact()
 			_autotest_check(state == GameState.SUMMARY, "returning shows the day summary")
+			_autotest_check(_summary_stamps.text.contains("★")
+				and _summary_label.text.contains("Trust gained today")
+				and _summary_label.text.contains("Tomorrow"),
+				"summary v2: stamps, trust gained, tomorrow season/targets")
 			start_next_day()
 			_autotest_check(day_cycle.day == 2 and state == GameState.PLAYING, "next day starts")
 			_autotest_check(delivery_manager.delivered_count() == 0
