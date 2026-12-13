@@ -153,6 +153,9 @@ func _build_visual() -> void:
 	_bike_body.name = "BikeBody"
 	add_child(_bike_body)
 	var frame := Color(0.78, 0.22, 0.2)
+	_paint_mat = _mat(frame)
+	_bell_mat = _mat(Color(0.92, 0.76, 0.3))
+	_basket_mat = _mat(Color(0.5, 0.38, 0.24))
 	var chrome := Color(0.78, 0.8, 0.84)
 	# Frame tubes between real points: rear axle, crank, seat, head tube.
 	var rear := Vector3(0, 0.35, 0.55)
@@ -160,16 +163,16 @@ func _build_visual() -> void:
 	var crank := Vector3(0, 0.34, 0.08)
 	var seat_top := Vector3(0, 0.98, 0.28)
 	var head_tube := Vector3(0, 0.95, -0.44)
-	_tube(_bike_body, rear, crank, 0.035, frame)
-	_tube(_bike_body, crank, seat_top, 0.04, frame)
-	_tube(_bike_body, seat_top, head_tube, 0.04, frame)
-	_tube(_bike_body, crank, head_tube, 0.04, frame)
+	_tube(_bike_body, rear, crank, 0.035, frame).material_override = _paint_mat
+	_tube(_bike_body, crank, seat_top, 0.04, frame).material_override = _paint_mat
+	_tube(_bike_body, seat_top, head_tube, 0.04, frame).material_override = _paint_mat
+	_tube(_bike_body, crank, head_tube, 0.04, frame).material_override = _paint_mat
 	_front_assembly = Node3D.new()
 	_front_assembly.name = "FrontAssembly"
 	_front_assembly.position = head_tube
 	_bike_body.add_child(_front_assembly)
 	_tube(_front_assembly, Vector3.ZERO, front - head_tube, 0.03, chrome)
-	_tube(_bike_body, rear, seat_top, 0.028, frame)
+	_tube(_bike_body, rear, seat_top, 0.028, frame).material_override = _paint_mat
 	# Saddle, handlebar with grips, bell.
 	_add_box(_bike_body, Vector3(0.3, 0.09, 0.42), seat_top + Vector3(0, 0.06, 0.03), Color(0.4, 0.28, 0.2))
 	_tube(_front_assembly, Vector3.ZERO, Vector3(0, 0.16, 0.1), 0.03, chrome)
@@ -184,14 +187,14 @@ func _build_visual() -> void:
 	bell.mesh = bell_mesh
 	bell.name = "Bell"
 	bell.position = Vector3(0.16, 0.24, 0.12)
-	bell.material_override = _mat(Color(0.92, 0.76, 0.3))
+	bell.material_override = _bell_mat
 	_front_assembly.add_child(bell)
 	# Front basket; parcels appear in it as you collect them.
 	_basket = Node3D.new()
 	_basket.name = "Basket"
 	_basket.position = Vector3(0, -0.13, -0.28)
 	_front_assembly.add_child(_basket)
-	_add_box(_basket, Vector3(0.62, 0.4, 0.44), Vector3(0, 0, 0), Color(0.5, 0.38, 0.24))
+	_add_box(_basket, Vector3(0.62, 0.4, 0.44), Vector3(0, 0, 0), Color(0.5, 0.38, 0.24)).material_override = _basket_mat
 	_add_box(_basket, Vector3(0.68, 0.09, 0.5), Vector3(0, 0.22, 0), Color(0.6, 0.45, 0.28))
 	for i in 6:
 		var parcel := _add_box(_basket, Vector3(0.4, 0.3, 0.34),
@@ -331,11 +334,11 @@ func _make_leg(x: float, crank: Vector3, colour: Color) -> Node3D:
 	return hip
 
 
-func _tube(parent: Node3D, from: Vector3, to: Vector3, radius: float, colour: Color) -> void:
-	_tube_local(parent, from, to, radius, colour)
+func _tube(parent: Node3D, from: Vector3, to: Vector3, radius: float, colour: Color) -> MeshInstance3D:
+	return _tube_local(parent, from, to, radius, colour)
 
 
-func _tube_local(parent: Node3D, from: Vector3, to: Vector3, radius: float, colour: Color) -> void:
+func _tube_local(parent: Node3D, from: Vector3, to: Vector3, radius: float, colour: Color) -> MeshInstance3D:
 	var length := from.distance_to(to)
 	var mesh := CylinderMesh.new()
 	mesh.top_radius = radius
@@ -350,6 +353,7 @@ func _tube_local(parent: Node3D, from: Vector3, to: Vector3, radius: float, colo
 	if absf(dir.dot(Vector3.UP)) < 0.999:
 		mi.transform.basis = Basis.looking_at(dir, Vector3.UP) * Basis(Vector3.RIGHT, PI / 2.0)
 	parent.add_child(mi)
+	return mi
 
 
 func set_parcels(count: int) -> void:
@@ -360,6 +364,35 @@ func set_parcels(count: int) -> void:
 # Basket look per mail type (MUD-186): size/colour from the type data;
 # fragile items wobble gently in _physics_process via mail_wobble.
 var mail_wobble: float = 0.0
+# Cosmetic materials (MUD-195), recoloured by apply_cosmetic().
+var _paint_mat: StandardMaterial3D
+var _bell_mat: StandardMaterial3D
+var _basket_mat: StandardMaterial3D
+
+func apply_cosmetic(kind: String, colour: Array) -> void:
+	if colour.size() != 3:
+		return
+	var c := Color(float(colour[0]), float(colour[1]), float(colour[2]))
+	match kind:
+		"paint":
+			if _paint_mat:
+				_paint_mat.albedo_color = c
+		"bell":
+			if _bell_mat:
+				_bell_mat.albedo_color = c
+		"basket":
+			if _basket_mat:
+				_basket_mat.albedo_color = c
+
+func cosmetic_colour(kind: String) -> Color:
+	match kind:
+		"paint":
+			return _paint_mat.albedo_color if _paint_mat else Color.BLACK
+		"bell":
+			return _bell_mat.albedo_color if _bell_mat else Color.BLACK
+		"basket":
+			return _basket_mat.albedo_color if _basket_mat else Color.BLACK
+	return Color.BLACK
 
 func set_mail_items(items: Array, mail_types: Dictionary) -> void:
 	set_parcels(items.size())

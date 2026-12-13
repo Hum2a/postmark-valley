@@ -10,6 +10,7 @@ const SortingGameScript := preload("res://scripts/sorting_game.gd")
 const RequestManagerScript := preload("res://scripts/request_manager.gd")
 const VillagerScheduleScript := preload("res://scripts/villager_schedule.gd")
 const CollectiblesScript := preload("res://scripts/collectibles.gd")
+const CosmeticsScript := preload("res://scripts/cosmetics.gd")
 const INTERACT_RANGE: float = 4.0
 const BIKE_SCENE: PackedScene = preload("res://scenes/player_bike.tscn")
 # Preloads (not class_name lookups) so a fresh clone runs before the
@@ -29,6 +30,7 @@ var day_cycle: Node
 var dialogue: Node
 var requests: Node
 var collectibles: Node
+var cosmetics: Node
 var _stamp_nodes: Dictionary = {}
 var audio: Node
 var bike: CharacterBody3D
@@ -112,8 +114,9 @@ func _ready() -> void:
 	dialogue = DialogueScript.new()
 	requests = RequestManagerScript.new()
 	collectibles = CollectiblesScript.new()
+	cosmetics = CosmeticsScript.new()
 	audio = AudioManagerScript.new()
-	for node in [season_manager, delivery_manager, day_cycle, dialogue, requests, collectibles, audio]:
+	for node in [season_manager, delivery_manager, day_cycle, dialogue, requests, collectibles, cosmetics, audio]:
 		add_child(node)
 	_setup_lighting()
 	var builder := VillageBuilderScript.new()
@@ -142,6 +145,7 @@ func _ready() -> void:
 		_refresh_stamp_visibility())
 	bike.bell_rung.connect(_on_bell)
 	_spawn_stamps()
+	_apply_cosmetics()
 	bike.bonked.connect(func(_strength: float) -> void: audio.play("thud"))
 	bike.freewheel_tick.connect(func() -> void: audio.play("tick"))
 	_apply_season()
@@ -335,6 +339,8 @@ func new_game() -> void:
 	requests.reset_game()
 	collectibles.reset_game()
 	_refresh_stamp_visibility()
+	cosmetics.reset_game()
+	_apply_cosmetics()
 	day_cycle.day = 1
 	day_cycle.time_of_day = 8.0
 	season_manager.set_season(0)
@@ -579,6 +585,13 @@ func _interact() -> void:
 				"No mail for them today." if not delivery_manager.todays_targets.has(target["id"])
 				else "Already delivered — nicely done."])
 	_refresh_markers()
+
+
+func _apply_cosmetics() -> void:
+	for kind in cosmetics.selected.keys():
+		var entry: Dictionary = cosmetics.definition(str(cosmetics.selected[kind]))
+		if not entry.is_empty():
+			bike.call("apply_cosmetic", kind, entry.get("colour", []))
 
 
 func _spawn_stamps() -> void:
@@ -1410,6 +1423,14 @@ func _build_pause() -> void:
 	_mute_check.toggled.connect(func(on: bool) -> void: audio.set_muted(on))
 	volume_row.add_child(_mute_check)
 	_journal_label = _make_label(box, "", 16, Color(0.32, 0.27, 0.22))
+	for kind in ["paint", "bell", "basket"]:
+		var captured_kind: String = kind
+		_make_button(box, "Bike %s: change" % kind, func() -> void:
+			var entry: Dictionary = cosmetics.cycle(captured_kind,
+				delivery_manager.trust_by_home)
+			if not entry.is_empty():
+				_apply_cosmetics()
+				_toast("Bike %s: %s" % [captured_kind, str(entry.get("name", ""))]))
 	var sorting_check := CheckBox.new()
 	sorting_check.text = "Sorting mini-game each morning"
 	sorting_check.button_pressed = sorting_enabled
@@ -1500,6 +1521,7 @@ func save_game(slot: int = -1) -> bool:
 		"sorting_done_today": sorting_done_today,
 		"requests": requests.state_dict(),
 		"collectibles": collectibles.state_dict(),
+		"cosmetics": cosmetics.state_dict(),
 	}
 	return SaveSystemScript.write_slot(current_slot, state_data, _play_time)
 
@@ -1522,6 +1544,8 @@ func load_game(slot: int = -1) -> bool:
 	requests.load_state_dict(data.get("requests", {}))
 	collectibles.load_state_dict(data.get("collectibles", {}))
 	_refresh_stamp_visibility()
+	cosmetics.load_state_dict(data.get("cosmetics", {}))
+	_apply_cosmetics()
 	delivery_manager.load_state_dict(data.get("delivery", {}))
 	season_manager.set_season(int(data.get("season", 0)))
 	var pos: Array = data.get("bike_position", [])
@@ -1847,6 +1871,21 @@ func _autotest_tick() -> void:
 				and collectibles.album_text().contains("Stamp album")
 				and collectibles.state_dict()["collected"].has("village_green"),
 				"stamp collects, fills album, and is saved")
+			# MUD-195: bike cosmetics unlocked by trust.
+			_autotest_check(cosmetics.COSMETICS.size() >= 6,
+				"at least 6 bike cosmetics in data")
+			var locked: Array = cosmetics.unlocked_of_kind("paint", {})
+			var unlocked_paints: Array = cosmetics.unlocked_of_kind("paint",
+				{"rose_cottage": 2, "pond_cottage": 2})
+			var cycled: Dictionary = cosmetics.cycle("paint",
+				{"rose_cottage": 2, "pond_cottage": 2})
+			_apply_cosmetics()
+			_autotest_check(locked.size() == 1 and unlocked_paints.size() == 3
+				and not cycled.is_empty()
+				and bike.call("cosmetic_colour", "paint") != Color(0.78, 0.22, 0.2),
+				"trust unlocks paints; menu cycle recolours the bike")
+			_autotest_check(cosmetics.state_dict()["selected"].has("paint"),
+				"selected cosmetics are saved")
 			# Ray from the post office door into the building must be blocked;
 			# a ray across the open green must be clear.
 			var blocked := float(bike.call("camera_clearance_frac",
