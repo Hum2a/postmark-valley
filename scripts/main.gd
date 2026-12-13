@@ -161,6 +161,7 @@ func _ready() -> void:
 	_restore_window()
 	achievements.setup(steam)
 	rich_presence.setup(steam)
+	steam.overlay_toggled.connect(_on_overlay_toggled)
 	_update_rich_presence("title")
 	achievements.unlocked.connect(func(_id: String, display: String) -> void:
 		_toast("Achievement unlocked: %s" % display))
@@ -1779,6 +1780,8 @@ func _autotest_tick() -> void:
 	match _autotest_step:
 		0:
 			_autotest_check(state == GameState.TITLE, "game starts on the title screen")
+			_autotest_check(_overlay_pause_logic_ok(),
+				"overlay pause only resumes its own pause (#101)")
 			_autotest_check(rich_presence.self_test().is_empty(),
 				"rich presence strings + offline tracking (#99)")
 			_autotest_check(SaveCloudScript.self_test().is_empty(),
@@ -2610,3 +2613,34 @@ func _update_rich_presence(state_name: String) -> void:
 		rich_presence.update(state_name, season_manager.season_name(),
 			day_cycle.day, delivery_manager.delivered_count(),
 			delivery_manager.PARCELS_PER_DAY)
+
+
+# --- Steam overlay pause (#101) ------------------------------------------------
+# Shift+Tab pauses; closing the overlay resumes only if the overlay was
+# what paused us (a manual pause stays paused). Without Steam this never
+# fires, and focus-loss auto-pause (#82) covers alt-tab instead.
+
+var _paused_by_overlay: bool = false
+
+
+func _on_overlay_toggled(open: bool) -> void:
+	if open:
+		if state == GameState.PLAYING and not _dialogue_open:
+			_paused_by_overlay = true
+			_set_paused(true)
+			_update_rich_presence("paused")
+	elif _paused_by_overlay:
+		_paused_by_overlay = false
+		if state == GameState.PAUSED:
+			_set_paused(false)
+			_update_rich_presence("playing")
+
+
+func _overlay_pause_logic_ok() -> bool:
+	# Exercise the flag logic without a real overlay: simulate open/close
+	# from the title state, which must not pause or resume anything.
+	var was_state := state
+	_on_overlay_toggled(true)
+	var ok := state == was_state and not _paused_by_overlay
+	_on_overlay_toggled(false)
+	return ok and state == was_state
