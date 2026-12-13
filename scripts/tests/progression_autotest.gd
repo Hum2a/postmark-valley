@@ -11,9 +11,14 @@ static func run(game: Node, check: Callable) -> void:
 	if not isolated:
 		return
 	var original_slot: int = game.current_slot
+	# These synchronous assertions end the process without waiting for audio
+	# playback. Suppress fixture SFX only; don't write to sound settings.
+	var originally_muted: bool = game.audio.muted
+	game.audio.muted = true
 	_legacy_migration(check)
 	_slots_and_progression(game, check)
 	game.current_slot = original_slot
+	game.audio.muted = originally_muted
 	check.call(Saves.end_autotest_sandbox(), "progression: remove isolated save fixtures")
 
 
