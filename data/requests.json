@@ -1,0 +1,20 @@
+[
+  {"id": "mabel_jam", "giver_home": "rose_cottage", "title": "Mabel's jam jar",
+   "offer": "Could you take this jam jar to Priya at Orchard Cottage, dear?",
+   "steps": [
+     {"type": "deliver", "home_id": "orchard_cottage", "text": "Deliver Mabel's jam jar to Orchard Cottage"},
+     {"type": "visit", "person_id": "mabel", "text": "Tell Mabel Priya got the jam"}],
+   "reward": {"trust_home": "rose_cottage", "trust": 1, "text": "Mabel trusts you more"}},
+  {"id": "tom_lost_scarf", "giver_home": "hilltop_cottage", "title": "Old Tom's lost scarf",
+   "offer": "Lost my scarf somewhere by the village green. Keep an eye out?",
+   "steps": [
+     {"type": "find", "place": "green", "text": "Find Old Tom's scarf by the village green"},
+     {"type": "visit", "person_id": "tom", "text": "Return the scarf to Old Tom"}],
+   "reward": {"trust_home": "hilltop_cottage", "trust": 1, "text": "Old Tom trusts you more"}},
+  {"id": "priya_seed_swap", "giver_home": "orchard_cottage", "title": "Priya's seed swap",
+   "offer": "The Wrens have seeds for me — could you fetch them from Pond Cottage?",
+   "steps": [
+     {"type": "deliver", "home_id": "pond_cottage", "text": "Collect Priya's seeds at Pond Cottage"},
+     {"type": "visit", "person_id": "priya", "text": "Bring the seeds back to Priya"}],
+   "reward": {"trust_home": "orchard_cottage", "trust": 1, "text": "Priya trusts you more"}}
+]

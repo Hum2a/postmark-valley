@@ -1,0 +1,7 @@
+[
+  {"id": "garden_gate",    "home_id": "rose_cottage",    "level": 1, "effect": "garden_shortcut", "description": "Mabel opens her garden gate shortcut"},
+  {"id": "pond_bench",     "home_id": "pond_cottage",    "level": 1, "effect": "pond_bench",      "description": "The Wrens put a bench by Mill Pond for you"},
+  {"id": "hill_signpost",  "home_id": "hilltop_cottage", "level": 2, "effect": "hill_signpost",   "description": "Old Tom paints a signpost for the hill path"},
+  {"id": "bridge_lamp",    "home_id": "brook_cottage",   "level": 2, "effect": "bridge_lamp",     "description": "The Hartleys light a lamp on Brook Bridge"},
+  {"id": "orchard_requests","home_id": "orchard_cottage","level": 2, "effect": "orchard_requests","description": "Priya starts asking small favours (requests)"}
+]
