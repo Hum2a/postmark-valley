@@ -1,0 +1,218 @@
+[
+  {
+    "id": "post_office_step",
+    "name": "Post Office Step",
+    "position": [
+      2,
+      -13
+    ],
+    "season_route": ""
+  },
+  {
+    "id": "village_green",
+    "name": "Village Green",
+    "position": [
+      -3,
+      5
+    ],
+    "season_route": ""
+  },
+  {
+    "id": "shop_awning",
+    "name": "Shop Awning",
+    "position": [
+      -13,
+      -2
+    ],
+    "season_route": ""
+  },
+  {
+    "id": "rose_garden",
+    "name": "Rose Garden",
+    "position": [
+      -17,
+      13
+    ],
+    "season_route": ""
+  },
+  {
+    "id": "garden_gate",
+    "name": "Garden Gate",
+    "position": [
+      12,
+      5
+    ],
+    "season_route": ""
+  },
+  {
+    "id": "brook_bridge",
+    "name": "Brook Bridge",
+    "position": [
+      -32,
+      18
+    ],
+    "season_route": ""
+  },
+  {
+    "id": "riverside_path",
+    "name": "Riverside Path",
+    "position": [
+      -26,
+      2
+    ],
+    "season_route": "riverside_path"
+  },
+  {
+    "id": "riverside_north",
+    "name": "Riverside North",
+    "position": [
+      -26,
+      -14
+    ],
+    "season_route": "riverside_path"
+  },
+  {
+    "id": "west_meadow",
+    "name": "West Meadow",
+    "position": [
+      -43,
+      16
+    ],
+    "season_route": ""
+  },
+  {
+    "id": "hill_approach",
+    "name": "Hill Approach",
+    "position": [
+      -18,
+      -12
+    ],
+    "season_route": "hill_path"
+  },
+  {
+    "id": "hill_summit",
+    "name": "Hill Summit",
+    "position": [
+      -19,
+      -30
+    ],
+    "season_route": "hill_path"
+  },
+  {
+    "id": "mill_pond_dock",
+    "name": "Mill Pond Dock",
+    "position": [
+      27,
+      -20
+    ],
+    "season_route": ""
+  },
+  {
+    "id": "pond_centre",
+    "name": "Frozen Pond Centre",
+    "position": [
+      24,
+      -24
+    ],
+    "season_route": "pond_crossing"
+  },
+  {
+    "id": "pond_far_shore",
+    "name": "Pond Far Shore",
+    "position": [
+      24,
+      -31
+    ],
+    "season_route": "pond_crossing"
+  },
+  {
+    "id": "orchard_lane",
+    "name": "Orchard Lane",
+    "position": [
+      33,
+      13
+    ],
+    "season_route": ""
+  },
+  {
+    "id": "pond_cottage_lane",
+    "name": "Pond Cottage Lane",
+    "position": [
+      33,
+      -29
+    ],
+    "season_route": ""
+  },
+  {
+    "id": "farm_field",
+    "name": "Valley Farm Field",
+    "position": [
+      28,
+      -4
+    ],
+    "season_route": ""
+  },
+  {
+    "id": "sheep_paddock",
+    "name": "Sheep Paddock",
+    "position": [
+      15,
+      -15
+    ],
+    "season_route": ""
+  },
+  {
+    "id": "hilltop_lane",
+    "name": "Hilltop Lane",
+    "position": [
+      8,
+      22
+    ],
+    "season_route": ""
+  },
+  {
+    "id": "brook_cottage",
+    "name": "Brook Cottage Garden",
+    "position": [
+      15,
+      15
+    ],
+    "season_route": ""
+  },
+  {
+    "id": "east_lane",
+    "name": "East Lane",
+    "position": [
+      36,
+      -8
+    ],
+    "season_route": ""
+  },
+  {
+    "id": "south_lane",
+    "name": "South Lane",
+    "position": [
+      0,
+      24
+    ],
+    "season_route": ""
+  },
+  {
+    "id": "autumn_leaves",
+    "name": "Under the Autumn Leaves",
+    "position": [
+      -8,
+      16
+    ],
+    "season_route": ""
+  },
+  {
+    "id": "lamp_corner",
+    "name": "Lamp Corner",
+    "position": [
+      3,
+      -2
+    ],
+    "season_route": ""
+  }
+]

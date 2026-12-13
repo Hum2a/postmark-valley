@@ -9,6 +9,7 @@ const SaveSystemScript := preload("res://scripts/save_system.gd")
 const SortingGameScript := preload("res://scripts/sorting_game.gd")
 const RequestManagerScript := preload("res://scripts/request_manager.gd")
 const VillagerScheduleScript := preload("res://scripts/villager_schedule.gd")
+const CollectiblesScript := preload("res://scripts/collectibles.gd")
 const INTERACT_RANGE: float = 4.0
 const BIKE_SCENE: PackedScene = preload("res://scenes/player_bike.tscn")
 # Preloads (not class_name lookups) so a fresh clone runs before the
@@ -27,6 +28,8 @@ var delivery_manager: Node
 var day_cycle: Node
 var dialogue: Node
 var requests: Node
+var collectibles: Node
+var _stamp_nodes: Dictionary = {}
 var audio: Node
 var bike: CharacterBody3D
 var village: Dictionary = {}
@@ -106,8 +109,9 @@ func _ready() -> void:
 	day_cycle = DayCycleScript.new()
 	dialogue = DialogueScript.new()
 	requests = RequestManagerScript.new()
+	collectibles = CollectiblesScript.new()
 	audio = AudioManagerScript.new()
-	for node in [season_manager, delivery_manager, day_cycle, dialogue, requests, audio]:
+	for node in [season_manager, delivery_manager, day_cycle, dialogue, requests, collectibles, audio]:
 		add_child(node)
 	_setup_lighting()
 	var builder := VillageBuilderScript.new()
@@ -129,7 +133,13 @@ func _ready() -> void:
 	requests.request_completed.connect(_on_request_completed)
 	requests.request_advanced.connect(func(_id: String, text: String) -> void:
 		_toast("Request: " + text))
+	collectibles.stamp_collected.connect(func(_id: String, stamp_name: String,
+			found: int, total: int) -> void:
+		_toast("★ Lost stamp found: %s (%d of %d)" % [stamp_name, found, total])
+		audio.play("deliver")
+		_refresh_stamp_visibility())
 	bike.bell_rung.connect(_on_bell)
+	_spawn_stamps()
 	_apply_season()
 	_refresh_markers()
 	_autotest = "--autotest" in OS.get_cmdline_user_args() or "--autotest" in OS.get_cmdline_args()
@@ -272,6 +282,8 @@ func new_game() -> void:
 	delivery_manager.reset_game()
 	dialogue.reset()
 	requests.reset_game()
+	collectibles.reset_game()
+	_refresh_stamp_visibility()
 	day_cycle.day = 1
 	day_cycle.time_of_day = 8.0
 	season_manager.set_season(0)
@@ -343,7 +355,7 @@ func _set_paused(paused: bool) -> void:
 	if paused and state == GameState.PLAYING:
 		state = GameState.PAUSED
 		if _journal_label:
-			_journal_label.text = delivery_manager.journal_text() + "\n" + requests.journal_text()
+			_journal_label.text = delivery_manager.journal_text() + "\n" + requests.journal_text() + "\n" + collectibles.album_summary()
 		_show_panel(_pause_panel, true)
 		bike.set("controls_enabled", false)
 		day_cycle.set("paused", true)
@@ -512,6 +524,45 @@ func _interact() -> void:
 				"No mail for them today." if not delivery_manager.todays_targets.has(target["id"])
 				else "Already delivered — nicely done."])
 	_refresh_markers()
+
+
+func _spawn_stamps() -> void:
+	for entry in collectibles.STAMPS:
+		var pos: Array = entry.get("position", [0, 0])
+		var node := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(0.55, 0.7, 0.08)
+		node.mesh = mesh
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.95, 0.8, 0.3)
+		mat.emission_enabled = true
+		mat.emission = Color(0.9, 0.7, 0.2)
+		mat.emission_energy_multiplier = 0.6
+		node.material_override = mat
+		node.position = Vector3(float(pos[0]), 1.0, float(pos[1]))
+		node.name = "Stamp_" + str(entry["id"])
+		add_child(node)
+		_stamp_nodes[str(entry["id"])] = node
+	_refresh_stamp_visibility()
+
+
+func _refresh_stamp_visibility() -> void:
+	for stamp_id in _stamp_nodes.keys():
+		(_stamp_nodes[stamp_id] as Node3D).visible = not collectibles.is_collected(stamp_id)
+
+
+func _check_stamp_pickups() -> void:
+	if state != GameState.PLAYING:
+		return
+	for entry in collectibles.STAMPS:
+		var stamp_id := str(entry["id"])
+		if collectibles.is_collected(stamp_id):
+			continue
+		var pos: Array = entry.get("position", [0, 0])
+		var flat := Vector2(bike.global_position.x - float(pos[0]),
+			bike.global_position.z - float(pos[1]))
+		if flat.length() < 2.2:
+			collectibles.collect(stamp_id)
 
 
 # Where a villager is (scheduled place name) — dialogue/quests can ask.
@@ -815,6 +866,7 @@ func _process(delta: float) -> void:
 			and _late_warned_day != day_cycle.day and not delivery_manager.is_round_complete():
 		_late_warned_day = day_cycle.day
 		_toast("Evening is drawing in — lamps are lit, take your time.")
+	_check_stamp_pickups()
 	if state == GameState.PLAYING and bike.global_position.distance_to(Vector3(0, 0, 2)) < 7.5:
 		requests.handle_event({"type": "find", "place": "green"})
 	if _autotest:
@@ -904,7 +956,12 @@ func _animate_world(delta: float) -> void:
 			if wings.size() == 2:
 				(wings[0] as Node3D).rotation.z = flap
 				(wings[1] as Node3D).rotation.z = -flap
-	# Villagers breathe, look at you, wave, and two take short strolls.
+	for stamp_id in _stamp_nodes.keys():
+		var stamp_node := _stamp_nodes[stamp_id] as Node3D
+		if stamp_node.visible:
+			stamp_node.rotation.y = _elapsed * 1.5
+			stamp_node.position.y = 1.0 + sin(_elapsed * 2.6 + float(stamp_id.hash() % 7)) * 0.15
+	# Villagers breathe, look at you, wave, and walk their schedules.
 	for person_id in village["npcs"].keys():
 		var npc: Dictionary = village["npcs"][person_id]
 		var node := npc["node"] as Node3D
@@ -1377,6 +1434,7 @@ func save_game(slot: int = -1) -> bool:
 		"sorting_enabled": sorting_enabled,
 		"sorting_done_today": sorting_done_today,
 		"requests": requests.state_dict(),
+		"collectibles": collectibles.state_dict(),
 	}
 	return SaveSystemScript.write_slot(current_slot, state_data, _play_time)
 
@@ -1397,6 +1455,8 @@ func load_game(slot: int = -1) -> bool:
 	sorting_enabled = bool(data.get("sorting_enabled", true))
 	sorting_done_today = bool(data.get("sorting_done_today", false))
 	requests.load_state_dict(data.get("requests", {}))
+	collectibles.load_state_dict(data.get("collectibles", {}))
+	_refresh_stamp_visibility()
 	delivery_manager.load_state_dict(data.get("delivery", {}))
 	season_manager.set_season(int(data.get("season", 0)))
 	var pos: Array = data.get("bike_position", [])
@@ -1702,6 +1762,16 @@ func _autotest_tick() -> void:
 				.distance_to(VillagerScheduleScript.position_for("mabel", 15.0, Vector3.ZERO)) > 3.0
 				and villager_place("mabel") != "",
 				"scheduled positions move; dialogue/quests can check location")
+			# MUD-194: lost stamps collectibles.
+			_autotest_check(collectibles.total() >= 20 and collectibles.total() <= 30
+				and collectibles.season_route_count() >= 3,
+				"24 lost stamps, some only on season routes")
+			var found_before: int = collectibles.found()
+			collectibles.collect("village_green")
+			_autotest_check(collectibles.found() == found_before + 1
+				and collectibles.album_text().contains("Stamp album")
+				and collectibles.state_dict()["collected"].has("village_green"),
+				"stamp collects, fills album, and is saved")
 			_autotest_step = 12
 			_feel_state = 0
 			return
