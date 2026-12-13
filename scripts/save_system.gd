@@ -9,8 +9,38 @@ const VERSION: int = 3
 const SLOT_COUNT: int = 3
 const LEGACY_PATH: String = "user://savegame.json"
 
+static var _autotest_root := ""
+
 static func slot_path(slot: int) -> String:
-	return "user://savegame_slot%d.json" % clampi(slot, 1, SLOT_COUNT)
+	var folder := "user://" if _autotest_root.is_empty() else _autotest_root + "/"
+	return folder + ("savegame_slot%d.json" % clampi(slot, 1, SLOT_COUNT))
+
+static func legacy_path() -> String:
+	return LEGACY_PATH if _autotest_root.is_empty() else _autotest_root + "/savegame.json"
+
+static func begin_autotest_sandbox() -> bool:
+	# Never redirect saves during normal play. Tests use a new empty directory,
+	# including when a local player invokes --autotest in their regular profile.
+	if not _autotest_root.is_empty() or ("--autotest" not in OS.get_cmdline_user_args()
+			and "--autotest" not in OS.get_cmdline_args()):
+		return false
+	var folder := "user://autotest-progression-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec()]
+	var absolute := ProjectSettings.globalize_path(folder)
+	if DirAccess.dir_exists_absolute(absolute) or DirAccess.make_dir_absolute(absolute) != OK:
+		return false
+	_autotest_root = folder
+	return true
+
+static func end_autotest_sandbox() -> bool:
+	if _autotest_root.is_empty():
+		return false
+	var absolute := ProjectSettings.globalize_path(_autotest_root)
+	_autotest_root = ""
+	var ok := true
+	for name: String in DirAccess.get_files_at(absolute):
+		if DirAccess.remove_absolute(absolute.path_join(name)) != OK:
+			ok = false
+	return DirAccess.remove_absolute(absolute) == OK and ok
 
 static func wrap_save(game: Dictionary, slot: int, play_time: float) -> Dictionary:
 	var now := int(Time.get_unix_time_from_system())
@@ -58,8 +88,8 @@ static func read_slot(slot: int) -> Dictionary:
 	var path := slot_path(slot)
 	# First run after updating: an old v2 save becomes slot 1.
 	if not FileAccess.file_exists(path):
-		if slot == 1 and FileAccess.file_exists(LEGACY_PATH):
-			path = LEGACY_PATH
+		if slot == 1 and FileAccess.file_exists(legacy_path()):
+			path = legacy_path()
 		else:
 			return {"ok": false, "error": "No save in slot %d yet." % slot}
 	var file := FileAccess.open(path, FileAccess.READ)
@@ -83,7 +113,7 @@ static func slot_metadata(slot: int) -> Dictionary:
 	return result.get("metadata", {})
 
 static func any_save_exists() -> bool:
-	if FileAccess.file_exists(LEGACY_PATH):
+	if FileAccess.file_exists(legacy_path()):
 		return true
 	for slot in range(1, SLOT_COUNT + 1):
 		if FileAccess.file_exists(slot_path(slot)):
