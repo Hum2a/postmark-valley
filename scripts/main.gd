@@ -73,6 +73,9 @@ var current_quality: String = "Medium"
 var settings: Dictionary = {}
 var _graphics_controls: Dictionary = {}
 var _bus_sliders: Dictionary = {}
+var _clock_panel: PanelContainer
+var _clock_label: Label
+var _hud_hidden: bool = false
 var _round_started_at: float = 0.0
 var _elapsed: float = 0.0
 var _gate_angle: float = 0.0
@@ -116,6 +119,7 @@ func _ready() -> void:
 	_load_settings()
 	_setup_ui()
 	_apply_graphics_settings()
+	_hud_hidden = bool(settings.get("hud_hidden", false))
 	season_manager.season_changed.connect(_on_season_changed)
 	delivery_manager.parcels_picked_up.connect(_on_parcels_picked_up)
 	delivery_manager.parcel_delivered.connect(_on_parcel_delivered)
@@ -190,6 +194,7 @@ func _setup_input() -> void:
 	_add_keys("pause_game", [KEY_ESCAPE, KEY_P])
 	_add_keys("respawn", [KEY_R])
 	_add_keys("mute", [KEY_M])
+	_add_keys("hide_hud", [KEY_H])
 	_add_keys("save_game", [KEY_F5])
 	_add_keys("load_game", [KEY_F9])
 
@@ -204,6 +209,9 @@ func _add_keys(action_name: String, keys: Array) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if event.is_action_pressed("hide_hud"):
+		set_hud_hidden(not _hud_hidden)
+		return
 	if event.is_action_pressed("mute"):
 		var now_muted: bool = audio.toggle_muted()
 		_sync_audio_controls()
@@ -932,6 +940,13 @@ func apply_quality(preset_name: String) -> void:
 		(village["grass"] as Node3D).visible = bool(preset["grass"])
 
 
+func set_hud_hidden(hidden: bool) -> void:
+	_hud_hidden = hidden
+	settings["hud_hidden"] = hidden
+	_save_settings()
+	_update_hud()
+
+
 # --- HUD & menus -------------------------------------------------------------------
 
 func _style(bg: Color, radius: int = 12) -> StyleBoxFlat:
@@ -1019,6 +1034,17 @@ func _setup_ui() -> void:
 	_compass_label = _make_label(objective_row, "▲", 24, Color(1.0, 0.82, 0.35))
 	_compass_label.pivot_offset = Vector2(12, 16)
 	_objective_label = _make_label(objective_row, "", 18)
+	# Clock/season chip (top-right).
+	_clock_panel = PanelContainer.new()
+	_clock_panel.theme = UiTheme
+	_clock_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_clock_panel.offset_left = -196
+	_clock_panel.offset_right = -14
+	_clock_panel.offset_top = 12
+	_clock_panel.add_theme_stylebox_override("panel", _style(Color(0.12, 0.16, 0.24, 0.72)))
+	_hud.add_child(_clock_panel)
+	_clock_label = _make_label(_clock_panel, "", 18)
+	_clock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	# Toast + prompt + controls hint.
 	_toast_label = _make_label(_hud, "", 23, Color(1.0, 0.95, 0.8))
 	_toast_label.theme = UiTheme
@@ -1044,6 +1070,7 @@ func _setup_ui() -> void:
 	hint.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	hint.offset_left = 14
 	hint.offset_top = -34
+	hint.text += "  •  H hide HUD"
 	# Dialogue box.
 	var dialogue_dim := PanelContainer.new()
 	dialogue_dim.theme = UiTheme
@@ -1387,13 +1414,19 @@ func _toast(text: String) -> void:
 
 
 func _update_hud() -> void:
-	var hud_visible := state == GameState.PLAYING
+	var hud_visible := state == GameState.PLAYING and not _hud_hidden
 	_status_panel.visible = hud_visible
 	_objective_panel.visible = hud_visible
 	_hint_label.visible = hud_visible
-	_status_label.text = "Day %d  •  %s  •  %s\nParcels: %d  •  Delivered: %d/%d\nTrust: %d  •  %s km/h" % [
-		day_cycle.day, day_cycle.time_string(), season_manager.season_name(),
-		delivery_manager.parcels_in_satchel, delivery_manager.delivered_count(),
+	if _clock_panel:
+		_clock_panel.visible = hud_visible
+		_clock_label.text = "%s  •  %s\nDay %d" % [day_cycle.time_string(),
+			season_manager.season_name(), day_cycle.day]
+	var pips := ""
+	for i in delivery_manager.PARCELS_PER_DAY:
+		pips += "● " if i < delivery_manager.parcels_in_satchel else "○ "
+	_status_label.text = "Satchel  %s\nDelivered: %d/%d  •  Trust: %d\n%s km/h" % [
+		pips.strip_edges(), delivery_manager.delivered_count(),
 		delivery_manager.PARCELS_PER_DAY, delivery_manager.trust,
 		str(int(round(bike.call("speed_kmh"))))]
 	var obj := objective()
@@ -1629,6 +1662,14 @@ func _autotest_tick() -> void:
 			_autotest_check(absf(audio.get_bus_volume("SFX") - 0.4) < 0.01,
 				"bus slider applies and saves")
 			(_bus_sliders["SFX"] as HSlider).value = 0.9
+			set_hud_hidden(true)
+			_autotest_check(not _status_panel.visible and not _clock_panel.visible,
+				"hide-HUD toggle hides status/clock/objective")
+			set_hud_hidden(false)
+			_update_hud()
+			_autotest_check(_status_label.text.contains("Satchel")
+				and _clock_label.text.contains("Day"),
+				"HUD shows satchel pips and clock/season chip")
 		1:
 			_teleport_bike(village["pickup_point"])
 			_interact()
