@@ -16,5 +16,23 @@
   },
   "story_days": [
     6
+  ],
+  "schedule": [
+    {
+      "from_hour": 8,
+      "place": "fields"
+    },
+    {
+      "from_hour": 12,
+      "place": "green"
+    },
+    {
+      "from_hour": 15,
+      "place": "home"
+    },
+    {
+      "from_hour": 18,
+      "place": "fields"
+    }
   ]
 }
