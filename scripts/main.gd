@@ -407,27 +407,70 @@ func objective() -> Dictionary:
 	return {"text": "Explore the village", "position": village["pickup_point"]}
 
 
+# Interaction v2 (MUD-192): gather every candidate in range, then choose by
+# priority (deliver > pickup/return/sort > talk > inspect), then facing,
+# then distance. Prompts always name the target and use the prompt glyph.
+const INTERACT_PRIORITY: Dictionary = {"deliver": 0, "pickup": 1, "return": 1,
+	"sorting": 1, "npc": 2, "inspect": 3}
+
+func prompt_glyph() -> String:
+	# Controller prompt hook for U9: a pad glyph when a joypad is present.
+	return "Ⓐ" if Input.get_connected_joypads().size() > 0 else "E"
+
+func choose_interactable(candidates: Array, pos: Vector3, forward: Vector3) -> Dictionary:
+	var best: Dictionary = {}
+	var best_score := INF
+	for candidate in candidates:
+		var point: Vector3 = candidate["position"]
+		var dist := pos.distance_to(point)
+		if dist >= INTERACT_RANGE:
+			continue
+		var to_target := point - pos
+		to_target.y = 0.0
+		var facing := 1.0
+		if to_target.length() > 0.1 and forward.length() > 0.1:
+			facing = forward.normalized().dot(to_target.normalized())
+		# Facing away only disqualifies at range; point-blank always works.
+		if facing < -0.2 and dist > 1.5:
+			continue
+		var score := float(INTERACT_PRIORITY.get(candidate["kind"], 9)) * 100.0 \
+			+ dist - facing * 2.0
+		if score < best_score:
+			best_score = score
+			best = candidate
+	return best
+
 func _nearest_interactable() -> Dictionary:
-	var pos: Vector3 = bike.global_position
+	var glyph := prompt_glyph()
+	var candidates: Array = []
 	var pickup: Vector3 = village["pickup_point"]
-	if pos.distance_to(pickup) < INTERACT_RANGE:
-		if delivery_manager.can_pick_up():
-			if sorting_enabled and not sorting_done_today:
-				return {"kind": "sorting", "prompt": "E — Sort today's mail"}
-			return {"kind": "pickup", "prompt": "E — Pick up today's parcels"}
-		if delivery_manager.is_round_complete():
-			return {"kind": "return", "prompt": "E — Finish the round"}
+	if delivery_manager.can_pick_up():
+		if sorting_enabled and not sorting_done_today:
+			candidates.append({"kind": "sorting", "position": pickup,
+				"prompt": "%s — Sort today's mail at the post office" % glyph})
+		else:
+			candidates.append({"kind": "pickup", "position": pickup,
+				"prompt": "%s — Pick up today's parcels at the post office" % glyph})
+	elif delivery_manager.is_round_complete():
+		candidates.append({"kind": "return", "position": pickup,
+			"prompt": "%s — Finish the round at the post office" % glyph})
 	for home_id in village["delivery_points"].keys():
 		var point: Vector3 = village["delivery_points"][home_id]
-		if delivery_manager.can_deliver(home_id) and pos.distance_to(point) < INTERACT_RANGE:
-			return {"kind": "deliver", "id": home_id,
-				"prompt": "E — Deliver parcel to %s" % delivery_manager.home_name(home_id)}
+		if delivery_manager.can_deliver(home_id):
+			candidates.append({"kind": "deliver", "id": home_id, "position": point,
+				"prompt": "%s — Deliver %s to %s" % [glyph,
+					delivery_manager.mail_display(home_id),
+					delivery_manager.home_name(home_id)]})
+		else:
+			candidates.append({"kind": "inspect", "id": home_id, "position": point,
+				"prompt": "%s — Inspect the %s post box" % [glyph,
+					delivery_manager.home_name(home_id)]})
 	for person_id in village["npcs"].keys():
 		var npc: Dictionary = village["npcs"][person_id]
-		if pos.distance_to(npc["position"]) < INTERACT_RANGE:
-			return {"kind": "npc", "id": person_id,
-				"prompt": "E — Chat with %s" % npc["name"]}
-	return {}
+		candidates.append({"kind": "npc", "id": person_id, "position": npc["position"],
+			"prompt": "%s — Chat with %s" % [glyph, npc["name"]]})
+	var forward: Vector3 = -bike.global_transform.basis.z
+	return choose_interactable(candidates, bike.global_position, forward)
 
 
 func _interact() -> void:
@@ -463,6 +506,10 @@ func _interact() -> void:
 						delivery_manager.remaining_targets().size()])
 		"npc":
 			_open_dialogue(target["id"])
+		"inspect":
+			_toast("The %s post box. %s" % [delivery_manager.home_name(target["id"]),
+				"No mail for them today." if not delivery_manager.todays_targets.has(target["id"])
+				else "Already delivered — nicely done."])
 	_refresh_markers()
 
 
@@ -1624,6 +1671,20 @@ func _autotest_tick() -> void:
 				and rm.state_dict()["completed"].has("tom_lost_scarf"),
 				"request steps advance and complete, saved in state")
 			rm.queue_free()
+			# MUD-192: interaction priorities, facing, named prompts.
+			var pos := Vector3.ZERO
+			var cands: Array = [
+				{"kind": "npc", "id": "mabel", "position": Vector3(0, 0, -1), "prompt": "chat"},
+				{"kind": "deliver", "id": "rose_cottage", "position": Vector3(0, 0, -3), "prompt": "deliver"},
+				{"kind": "inspect", "id": "brook_cottage", "position": Vector3(0, 0, -0.5), "prompt": "inspect"}]
+			_autotest_check(choose_interactable(cands, pos, Vector3(0, 0, -1))["kind"] == "deliver",
+				"interaction priority: deliver beats talk and inspect")
+			var far_cands: Array = [
+				{"kind": "deliver", "id": "rose_cottage", "position": Vector3(0, 0, -3), "prompt": "deliver"}]
+			_autotest_check(choose_interactable(far_cands, pos, Vector3(0, 0, 1)).is_empty(),
+				"interaction facing: targets behind you are skipped at range")
+			_autotest_check(prompt_glyph() in ["E", "Ⓐ"],
+				"controller prompt glyph hook present")
 			_autotest_step = 12
 			_feel_state = 0
 			return
