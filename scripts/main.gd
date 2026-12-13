@@ -69,6 +69,8 @@ var last_autosave_reason: String = ""
 var _autosave_label: Label
 var _autosave_icon: Label
 var _autosave_timer: float = 0.0
+var ending_shown: bool = false
+var free_roam: bool = false
 
 var _autotest: bool = false
 var _autotest_step: int = 0
@@ -238,12 +240,14 @@ func start_game() -> void:
 	_round_started_at = _elapsed
 	audio.start_music()
 	audio.play("click")
-	_toast("Day %d — %s. Pick up today's parcels at the post office." % [
-		day_cycle.day, season_manager.season_name()])
+	_toast("%s — %s. Pick up today's parcels at the post office." % [
+		day_cycle.calendar_text(), season_manager.season_name()])
 	_refresh_markers()
 
 
 func new_game() -> void:
+	ending_shown = false
+	free_roam = false
 	delivery_manager.reset_game()
 	dialogue.reset()
 	day_cycle.day = 1
@@ -262,7 +266,17 @@ func continue_game() -> void:
 
 
 func start_next_day() -> void:
-	day_cycle.day += 1
+	if day_cycle.is_final_day() and not free_roam:
+		# Ending stub (full ending is C10): thank the player, then let them
+		# keep riding in free roam (full handling is C19) on the final day.
+		if not ending_shown:
+			ending_shown = true
+			_show_ending()
+			return
+		free_roam = true
+		_toast("Free roam — the valley is yours, postman.")
+	elif not free_roam:
+		day_cycle.day += 1
 	day_cycle.time_of_day = 8.0
 	# The season turns every three days, so routes keep changing.
 	if day_cycle.day > 1 and (day_cycle.day - 1) % 3 == 0:
@@ -276,10 +290,21 @@ func start_next_day() -> void:
 	_round_started_at = _elapsed
 	autosave("day_start")
 	audio.play("complete")
-	_toast("Day %d — %s. New parcels are waiting at the post office." % [
-		day_cycle.day, season_manager.season_name()])
+	_toast("%s — %s. New parcels are waiting at the post office." % [
+		day_cycle.calendar_text(), season_manager.season_name()])
 	_apply_season()
 	_refresh_markers()
+
+
+func _show_ending() -> void:
+	state = GameState.SUMMARY
+	bike.set("controls_enabled", false)
+	day_cycle.set("paused", true)
+	_summary_label.text = "Sunday evening.\n\nA whole magical year in one week —\n%d deliveries, village trust %d.\n\nThank you for riding the round.\n(The full ending arrives with the story;\npress on to keep exploring in free roam.)" % [
+		delivery_manager.total_delivered_ever, delivery_manager.trust]
+	_show_panel(_summary_panel, true)
+	audio.play("complete")
+	autosave("summary")
 
 
 func restart_day() -> void:
@@ -313,12 +338,13 @@ func _show_summary() -> void:
 	day_cycle.set("paused", true)
 	var minutes := int((_elapsed - _round_started_at) / 60.0)
 	var seconds := int(_elapsed - _round_started_at) % 60
-	_summary_label.text = "Day %d complete!\n\nParcels delivered: %d\nRound time: %d:%02d\nFinished at: %s\nVillage trust: %d\nTotal deliveries: %d\n\nTomorrow: %s" % [
-		day_cycle.day, delivery_manager.delivered_count(), minutes, seconds,
+	var tomorrow_text := "the ending" if day_cycle.is_final_day() else ", ".join(
+		delivery_manager.targets_for_day(day_cycle.day + 1).map(
+			func(id: String) -> String: return delivery_manager.home_name(id)))
+	_summary_label.text = "%s complete! (%d day(s) left in the week)\n\nParcels delivered: %d\nRound time: %d:%02d\nFinished at: %s\nVillage trust: %d\nTotal deliveries: %d\n\nTomorrow: %s" % [
+		day_cycle.calendar_text(), day_cycle.days_left(), delivery_manager.delivered_count(), minutes, seconds,
 		day_cycle.time_string(), delivery_manager.trust,
-		delivery_manager.total_delivered_ever,
-		", ".join(delivery_manager.targets_for_day(day_cycle.day + 1).map(
-			func(id: String) -> String: return delivery_manager.home_name(id)))]
+		delivery_manager.total_delivered_ever, tomorrow_text]
 	_show_panel(_summary_panel, true)
 	audio.play("complete")
 	autosave("summary")
@@ -1097,8 +1123,8 @@ func _update_hud() -> void:
 	_status_panel.visible = hud_visible
 	_objective_panel.visible = hud_visible
 	_hint_label.visible = hud_visible
-	_status_label.text = "Day %d  •  %s  •  %s\nParcels: %d  •  Delivered: %d/%d\nTrust: %d  •  %s km/h" % [
-		day_cycle.day, day_cycle.time_string(), season_manager.season_name(),
+	_status_label.text = "%s  •  %s  •  %s\nParcels: %d  •  Delivered: %d/%d\nTrust: %d  •  %s km/h" % [
+		day_cycle.calendar_text(), day_cycle.time_string(), season_manager.season_name(),
 		delivery_manager.parcels_in_satchel, delivery_manager.delivered_count(),
 		delivery_manager.PARCELS_PER_DAY, delivery_manager.trust,
 		str(int(round(bike.call("speed_kmh"))))]
@@ -1132,6 +1158,8 @@ func save_game(slot: int = -1) -> bool:
 		"bike_position": [bike.global_position.x, bike.global_position.y, bike.global_position.z],
 		"bike_yaw": bike.rotation.y,
 		"play_time": _play_time,
+		"ending_shown": ending_shown,
+		"free_roam": free_roam,
 	}
 	return SaveSystemScript.write_slot(current_slot, state_data, _play_time)
 
@@ -1147,6 +1175,8 @@ func load_game(slot: int = -1) -> bool:
 	_play_time = float(data.get("play_time", result.get("metadata", {}).get("play_time", 0.0)))
 	day_cycle.day = maxi(1, int(data.get("day", 1)))
 	day_cycle.time_of_day = clampf(float(data.get("time_of_day", 8.0)), 0.0, 23.99)
+	ending_shown = bool(data.get("ending_shown", false))
+	free_roam = bool(data.get("free_roam", false))
 	delivery_manager.load_state_dict(data.get("delivery", {}))
 	season_manager.set_season(int(data.get("season", 0)))
 	var pos: Array = data.get("bike_position", [])
@@ -1340,6 +1370,14 @@ func _autotest_tick() -> void:
 				"autosaved at day start / delivery / summary (%d times)" % autosave_count)
 			_autotest_check(autosave("delivery") and _autosave_label.visible,
 				"autosave icon shows during the save")
+			# MUD-184: the 7-day week (MUD-183 example mapping).
+			_autotest_check(day_cycle.day_name(1) == "Monday"
+				and day_cycle.day_name(7) == "Sunday"
+				and day_cycle.is_final_day(7) and not day_cycle.is_final_day(6)
+				and day_cycle.days_left(5) == 2,
+				"week calendar: Monday to Sunday, final day, days left")
+			_autotest_check(day_cycle.calendar_text().contains("of 7"),
+				"HUD calendar text shows day of 7")
 			_autotest_step = 12
 			_feel_state = 0
 			return
