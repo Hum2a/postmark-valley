@@ -1303,6 +1303,15 @@ func _autotest_tick() -> void:
 					"brake", "interact", "bell", "pause_game", "respawn", "mute"]:
 				_autotest_check(action_has_joypad(action),
 					"controller binding exists for %s" % action)
+			_autotest_check(float(bike.call("shape_analogue", 0.1)) == 0.0,
+				"stick deadzone ignores drift")
+			var half := float(bike.call("shape_analogue", 0.575))
+			_autotest_check(half > 0.3 and half < 0.65,
+				"half stick tilt steers gently (%.2f)" % half)
+			_autotest_check(absf(float(bike.call("shape_analogue", 1.0)) - 1.0) < 0.01,
+				"full stick tilt gives full lock")
+			_autotest_check(float(bike.call("shape_analogue", -1.0)) < -0.99,
+				"analogue shaping is symmetric")
 			_autotest_step = 12
 			_feel_state = 0
 			return
