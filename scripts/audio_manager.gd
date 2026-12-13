@@ -7,15 +7,27 @@ class_name AudioManager
 const SETTINGS_PATH: String = "user://settings.json"
 const SAMPLE_RATE: int = 22050
 
-var volume: float = 0.8  # 0..1, persisted
+var volume: float = 0.8  # legacy master 0..1, persisted
 var muted: bool = false
+const BUS_NAMES: Array[String] = ["Master", "Music", "SFX", "Ambience", "UI", "Voice"]
+const BUS_DEFAULTS: Dictionary = {"Master": 0.8, "Music": 0.55, "SFX": 0.9,
+	"Ambience": 0.7, "UI": 0.8, "Voice": 0.9}
+# Which bus each named sound belongs on.
+const SOUND_BUS: Dictionary = {"bell": "SFX", "pickup": "SFX", "deliver": "UI",
+	"complete": "UI", "click": "UI", "gate": "SFX", "thud": "SFX", "music": "Music"}
+var bus_volumes: Dictionary = BUS_DEFAULTS.duplicate()
+var _ui_players: Array[AudioStreamPlayer] = []
+var _voice_players: Array[AudioStreamPlayer] = []
 
 var _music_player: AudioStreamPlayer
+var _wind_player: AudioStreamPlayer
+var wind_amount: float = 0.0  # 0..1, set from bike speed
 var _sfx_players: Array[AudioStreamPlayer] = []
 var _streams: Dictionary = {}
 
 
 func _ready() -> void:
+	_ensure_buses()
 	_load_settings()
 	_streams["bell"] = _tone([1568.0, 2093.0], 0.55, 0.5, 6.0)
 	_streams["pickup"] = _melody([523.25, 659.25], 0.11, 0.4)
@@ -23,16 +35,66 @@ func _ready() -> void:
 	_streams["complete"] = _melody([523.25, 659.25, 783.99, 1046.5, 1318.5], 0.16, 0.42)
 	_streams["click"] = _tone([880.0], 0.07, 0.25, 18.0)
 	_streams["gate"] = _melody([392.0, 523.25, 659.25], 0.18, 0.38)
+	_streams["tick"] = _tone([2400.0], 0.03, 0.16, 60.0)
 	_streams["thud"] = _tone([90.0, 60.0], 0.18, 0.5, 14.0)
 	_streams["music"] = _music_loop()
+	_streams["wind"] = _wind_loop()
+	_wind_player = AudioStreamPlayer.new()
+	_wind_player.stream = _streams["wind"]
+	_wind_player.volume_db = -80.0
+	add_child(_wind_player)
 	_music_player = AudioStreamPlayer.new()
 	_music_player.stream = _streams["music"]
+	_music_player.bus = "Music"
 	add_child(_music_player)
 	for i in 6:
 		var p := AudioStreamPlayer.new()
+		p.bus = "SFX"
 		add_child(p)
 		_sfx_players.append(p)
+	for i in 4:
+		var ui_p := AudioStreamPlayer.new()
+		ui_p.bus = "UI"
+		add_child(ui_p)
+		_ui_players.append(ui_p)
+		var voice_p := AudioStreamPlayer.new()
+		voice_p.bus = "Voice"
+		add_child(voice_p)
+		_voice_players.append(voice_p)
 	_apply_volume()
+
+
+func set_wind(amount: float) -> void:
+	# Wind noise follows speed: silent in the village, a soft rush flat-out.
+	wind_amount = clampf(amount, 0.0, 1.0)
+	if _wind_player == null:
+		return
+	if wind_amount > 0.01 and not muted:
+		if not _wind_player.playing:
+			_wind_player.play()
+		_wind_player.volume_db = linear_to_db(maxf(volume * 0.35 * wind_amount, 0.001))
+	else:
+		_wind_player.volume_db = -80.0
+
+
+func _wind_loop() -> AudioStreamWAV:
+	# Filtered noise, crossfaded so the loop point is inaudible.
+	var seconds := 4.0
+	var count := int(seconds * SAMPLE_RATE)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4242
+	var lp := 0.0
+	for i in count:
+		lp = lerpf(lp, rng.randf_range(-1.0, 1.0), 0.08)
+		var swell := 0.75 + 0.25 * sin(TAU * float(i) / float(count) * 2.0)
+		samples[i] = lp * swell * 0.8
+	var fade := SAMPLE_RATE / 2
+	for i in fade:
+		var t := float(i) / float(fade)
+		samples[i] = lerpf(samples[count - fade + i], samples[i], t)
+	return _wav(samples, true)
 
 
 func start_music() -> void:
@@ -43,18 +105,49 @@ func start_music() -> void:
 func play(sound_name: String) -> void:
 	if muted or not _streams.has(sound_name):
 		return
-	for p in _sfx_players:
+	var bus_name: String = SOUND_BUS.get(sound_name, "SFX")
+	var pool: Array = _ui_players if bus_name == "UI" else \
+		(_voice_players if bus_name == "Voice" else _sfx_players)
+	for p in pool:
 		if not p.playing:
 			p.stream = _streams[sound_name]
-			p.volume_db = linear_to_db(maxf(volume, 0.001))
+			p.bus = bus_name
+			p.volume_db = 0.0
 			p.play()
 			return
 
 
-func set_volume(value: float) -> void:
-	volume = clampf(value, 0.0, 1.0)
+func _ensure_buses() -> void:
+	# The committed layout normally provides these; create any missing bus
+	# at runtime too so a stripped layout can never silence the game.
+	for bus_name in BUS_NAMES:
+		if AudioServer.get_bus_index(bus_name) == -1:
+			AudioServer.add_bus()
+			var idx := AudioServer.bus_count - 1
+			AudioServer.set_bus_name(idx, bus_name)
+			AudioServer.set_bus_send(idx, "Master")
+
+
+func bus_index(bus_name: String) -> int:
+	return AudioServer.get_bus_index(bus_name)
+
+
+func set_bus_volume(bus_name: String, value: float) -> void:
+	if not BUS_NAMES.has(bus_name):
+		return
+	bus_volumes[bus_name] = clampf(value, 0.0, 1.0)
+	if bus_name == "Master":
+		volume = bus_volumes[bus_name]
 	_apply_volume()
 	_save_settings()
+
+
+func get_bus_volume(bus_name: String) -> float:
+	return float(bus_volumes.get(bus_name, BUS_DEFAULTS.get(bus_name, 0.8)))
+
+
+func set_volume(value: float) -> void:
+	set_bus_volume("Master", value)
 
 
 func set_muted(value: bool) -> void:
@@ -69,8 +162,14 @@ func toggle_muted() -> bool:
 
 
 func _apply_volume() -> void:
+	for bus_name in BUS_NAMES:
+		var idx := AudioServer.get_bus_index(bus_name)
+		if idx >= 0:
+			AudioServer.set_bus_volume_db(idx,
+				linear_to_db(maxf(get_bus_volume(bus_name), 0.001)))
+			AudioServer.set_bus_mute(idx, muted and bus_name == "Master")
 	if _music_player:
-		_music_player.volume_db = -80.0 if muted else linear_to_db(maxf(volume * 0.45, 0.001))
+		_music_player.volume_db = 0.0
 
 
 func _load_settings() -> void:
@@ -84,12 +183,32 @@ func _load_settings() -> void:
 	if typeof(parsed) == TYPE_DICTIONARY:
 		volume = clampf(float(parsed.get("volume", 0.8)), 0.0, 1.0)
 		muted = bool(parsed.get("muted", false))
+		bus_volumes = BUS_DEFAULTS.duplicate()
+		bus_volumes["Master"] = volume
+		var saved_buses: Variant = parsed.get("bus_volumes", {})
+		if typeof(saved_buses) == TYPE_DICTIONARY:
+			for bus_name in BUS_NAMES:
+				if saved_buses.has(bus_name):
+					bus_volumes[bus_name] = clampf(float(saved_buses[bus_name]), 0.0, 1.0)
+		volume = float(bus_volumes["Master"])
 
 
 func _save_settings() -> void:
+	# Merge into any existing settings so graphics/camera keys survive.
+	var data: Dictionary = {}
+	if FileAccess.file_exists(SETTINGS_PATH):
+		var existing := FileAccess.open(SETTINGS_PATH, FileAccess.READ)
+		if existing:
+			var parsed: Variant = JSON.parse_string(existing.get_as_text())
+			existing.close()
+			if typeof(parsed) == TYPE_DICTIONARY:
+				data = parsed
+	data["volume"] = volume
+	data["muted"] = muted
+	data["bus_volumes"] = bus_volumes
 	var file := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
 	if file:
-		file.store_string(JSON.stringify({"volume": volume, "muted": muted}))
+		file.store_string(JSON.stringify(data))
 		file.close()
 
 

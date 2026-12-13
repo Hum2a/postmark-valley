@@ -89,6 +89,8 @@ var _sorting_box: VBoxContainer
 var _sorting_selected: String = ""
 var _sorting_hole_buttons: Dictionary = {}
 var _journal_label: Label
+var _hop_cooldown: float = 0.0
+var delivery_fx_count: int = 0
 
 var _autotest: bool = false
 var _autotest_step: int = 0
@@ -144,6 +146,8 @@ func _ready() -> void:
 	bike.bell_rung.connect(_on_bell)
 	_spawn_stamps()
 	_apply_cosmetics()
+	bike.bonked.connect(func(_strength: float) -> void: audio.play("thud"))
+	bike.freewheel_tick.connect(func() -> void: audio.play("tick"))
 	_apply_season()
 	_refresh_markers()
 	_autotest = "--autotest" in OS.get_cmdline_user_args() or "--autotest" in OS.get_cmdline_args()
@@ -215,6 +219,53 @@ func _setup_input() -> void:
 	_add_keys("mute", [KEY_M])
 	_add_keys("save_game", [KEY_F5])
 	_add_keys("load_game", [KEY_F9])
+	_setup_joypad()
+
+
+func _setup_joypad() -> void:
+	# Controller bindings alongside the keyboard (MUD-159). Xbox names;
+	# PlayStation pads map to the same positions in Godot.
+	# Left stick + d-pad steer, right trigger pedals, left trigger brakes.
+	_add_joy_axis("steer_left", JOY_AXIS_LEFT_X, -1.0)
+	_add_joy_axis("steer_right", JOY_AXIS_LEFT_X, 1.0)
+	_add_joy_button("steer_left", JOY_BUTTON_DPAD_LEFT)
+	_add_joy_button("steer_right", JOY_BUTTON_DPAD_RIGHT)
+	_add_joy_axis("pedal_forward", JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	_add_joy_button("pedal_forward", JOY_BUTTON_DPAD_UP)
+	_add_joy_axis("brake", JOY_AXIS_TRIGGER_LEFT, 1.0)
+	_add_joy_button("pedal_back", JOY_BUTTON_B)
+	_add_joy_button("pedal_back", JOY_BUTTON_DPAD_DOWN)
+	_add_joy_button("interact", JOY_BUTTON_A)
+	_add_joy_button("bell", JOY_BUTTON_X)
+	_add_joy_button("respawn", JOY_BUTTON_Y)
+	_add_joy_button("pause_game", JOY_BUTTON_START)
+	_add_joy_button("mute", JOY_BUTTON_BACK)
+
+
+func _add_joy_button(action_name: String, button: int) -> void:
+	if not InputMap.has_action(action_name):
+		InputMap.add_action(action_name)
+	var ev := InputEventJoypadButton.new()
+	ev.button_index = button
+	InputMap.action_add_event(action_name, ev)
+
+
+func _add_joy_axis(action_name: String, axis: int, direction: float) -> void:
+	if not InputMap.has_action(action_name):
+		InputMap.add_action(action_name)
+	# A deadzone so a resting stick/trigger never steers or pedals by itself.
+	InputMap.action_set_deadzone(action_name, 0.18)
+	var ev := InputEventJoypadMotion.new()
+	ev.axis = axis
+	ev.axis_value = direction
+	InputMap.action_add_event(action_name, ev)
+
+
+func action_has_joypad(action_name: String) -> bool:
+	for ev in InputMap.action_get_events(action_name):
+		if ev is InputEventJoypadButton or ev is InputEventJoypadMotion:
+			return true
+	return false
 
 
 func _add_keys(action_name: String, keys: Array) -> void:
@@ -517,6 +568,10 @@ func _interact() -> void:
 						delivery_manager.home_name(home_id),
 						delivery_manager.last_unlock_text])
 					delivery_manager.last_unlock_text = ""
+				_spawn_delivery_fx(home_id)
+				if delivery_manager.total_delivered_ever == 1:
+					_toast("Delivered to %s! Mabel has opened the garden gate for you." %
+						delivery_manager.home_name(home_id))
 				elif delivery_manager.is_round_complete():
 					_toast("Last parcel delivered! Head back to the post office.")
 				else:
@@ -855,6 +910,16 @@ func _process(delta: float) -> void:
 		_play_time += delta
 	_update_sky_and_lamps(delta)
 	_update_bike_speed_multiplier()
+	_hop_cooldown = maxf(0.0, _hop_cooldown - delta)
+	if _hop_cooldown <= 0.0 and bike.is_on_floor() and absf(float(bike.get("speed"))) > 4.5:
+		for spot in village.get("bump_spots", []):
+			var flat := Vector2(bike.global_position.x - spot.x,
+				bike.global_position.z - spot.z)
+			if flat.length() < 1.5:
+				bike.call("launch_hop", absf(float(bike.get("speed"))) * 0.2)
+				_hop_cooldown = 1.2
+				break
+	audio.call("set_wind", float(bike.get("wind_amount")))
 	_animate_world(delta)
 	_update_hud()
 	if _autosave_timer > 0.0:
@@ -1310,7 +1375,7 @@ func _build_title() -> void:
 					current_slot = captured
 					continue_game())
 	var controls := _make_label(box,
-		"W/S or arrow keys ride  •  A/D steer  •  Space brake\nE interact  •  B bell  •  R back to post office  •  Esc pause  •  M mute",
+		"W/S or arrow keys ride  •  A/D steer  •  Space brake\nE interact  •  B bell  •  R back to post office  •  Esc pause  •  M mute\nController: stick steer  •  RT pedal  •  LT brake  •  A interact  •  X bell",
 		16, Color(0.45, 0.4, 0.35))
 	controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title_panel.visible = true
@@ -1551,6 +1616,14 @@ func _autotest_tick() -> void:
 			_autotest_check(objective()["text"].contains("Pick up"), "objective points at pickup")
 			_autotest_check(audio._streams.has("music") and audio._streams.has("bell"),
 				"synthesised music and bell exist")
+			for bus_name in ["Master", "Music", "SFX", "Ambience", "UI", "Voice"]:
+				_autotest_check(AudioServer.get_bus_index(bus_name) >= 0,
+					"audio bus exists: " + bus_name)
+			audio.set_bus_volume("Music", 0.5)
+			_autotest_check(absf(audio.get_bus_volume("Music") - 0.5) < 0.01
+				and absf(AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Music"))
+					- linear_to_db(0.5)) < 0.1, "per-bus volume applies to Music bus")
+			audio.set_bus_volume("Music", 0.55)
 		1:
 			_teleport_bike(village["pickup_point"])
 			_interact()
@@ -1560,6 +1633,8 @@ func _autotest_tick() -> void:
 			_teleport_bike(village["delivery_points"][targets[0]])
 			_interact()
 			_autotest_check(delivery_manager.delivered_count() == 1, "first delivery via interact")
+			_autotest_check(delivery_fx_count >= 1, "delivery parcel toss starts")
+			_autotest_check(bike.controls_enabled, "delivery does not freeze the player")
 			_autotest_check(delivery_manager.garden_shortcut_open, "garden shortcut unlocked by trust")
 		3:
 			_autotest_check(not _blocker_is_solid(village["garden_blocker"]),
@@ -1822,6 +1897,74 @@ func _autotest_tick() -> void:
 			_autotest_check(village["reserved_plots"].size() + delivery_manager.HOME_IDS.size() >= 12
 				and FileAccess.file_exists("res://docs/images/village-layout.jpg"),
 				"reserved plots give room for 12-15 homes, layout image in docs")
+			# Ray from the post office door into the building must be blocked;
+			# a ray across the open green must be clear.
+			var blocked := float(bike.call("camera_clearance_frac",
+				Vector3(0, 1.45, -11), Vector3(0, 2.3, -20)))
+			_autotest_check(blocked < 0.9,
+				"camera clearance sees the post office wall (frac %.2f)" % blocked)
+			var clear := float(bike.call("camera_clearance_frac",
+				Vector3(0, 1.45, 2), Vector3(0, 2.3, 9)))
+			_autotest_check(clear > 0.9,
+				"camera clearance is clear across the green (frac %.2f)" % clear)
+			bike.call("apply_camera_look", Vector2(200, 0))
+			_autotest_check(absf(float(bike.get("_cam_orbit_yaw"))) > 0.5,
+				"mouse look orbits the camera")
+			bike.call("apply_camera_look", Vector2(0, 10000))
+			_autotest_check(float(bike.get("_cam_orbit_pitch")) <= 0.65,
+				"camera pitch is clamped above ground")
+			bike.set("_cam_idle", 99.0)
+			var head_on: Dictionary = bike.call("collision_response", 1.0, 12.0)
+			_autotest_check(float(head_on["bounce"]) > 0.5 and float(head_on["bounce"]) <= 2.2,
+				"head-on hit bounces back a little, capped (%.2f)" % float(head_on["bounce"]))
+			var glance: Dictionary = bike.call("collision_response", 0.1, 12.0)
+			_autotest_check(float(glance["kept_fraction"]) > 0.85,
+				"glancing hit keeps most speed")
+			_autotest_check((village["bump_spots"] as Array).size() == 3,
+				"three gentle bump spots in the village")
+			bike.call("launch_hop", 2.4)
+			_autotest_check(bike.velocity.y > 1.0, "bump hop gives air time")
+			bike.call("_land")
+			_autotest_check(float(bike.get("_squash")) > 0.9,
+				"landing squash triggers")
+			bike.velocity = Vector3.ZERO
+			for action in ["pedal_forward", "pedal_back", "steer_left", "steer_right",
+					"brake", "interact", "bell", "pause_game", "respawn", "mute"]:
+				_autotest_check(action_has_joypad(action),
+					"controller binding exists for %s" % action)
+			_autotest_check(float(bike.call("shape_analogue", 0.1)) == 0.0,
+				"stick deadzone ignores drift")
+			var half := float(bike.call("shape_analogue", 0.575))
+			_autotest_check(half > 0.3 and half < 0.65,
+				"half stick tilt steers gently (%.2f)" % half)
+			_autotest_check(absf(float(bike.call("shape_analogue", 1.0)) - 1.0) < 0.01,
+				"full stick tilt gives full lock")
+			_autotest_check(float(bike.call("shape_analogue", -1.0)) < -0.99,
+				"analogue shaping is symmetric")
+			bike.set("_downhill_factor", 0.0)
+			_autotest_check(absf(float(bike.call("downhill_cap")) - bike.max_speed) < 0.01,
+				"flat cap is normal top speed")
+			bike.set("_downhill_factor", 1.0)
+			_autotest_check(float(bike.call("downhill_cap")) > bike.max_speed + 3.0,
+				"downhill cap exceeds top speed by a capped bonus")
+			bike.set("_downhill_factor", 0.0)
+			_autotest_check(audio._streams.has("tick"), "freewheel tick sound exists")
+			bike.set("speed", 0.0)
+			_autotest_check(float(bike.call("speed_wind_amount")) == 0.0,
+				"no wind effect at village speed")
+			bike.set("speed", float(bike.get("max_speed")))
+			_autotest_check(float(bike.call("speed_wind_amount")) > 0.95,
+				"wind effect full at top speed")
+			bike.set("speed", 0.0)
+			_autotest_check(audio._streams.has("wind"), "synthesised wind loop exists")
+			audio.call("set_wind", 0.5)
+			_autotest_check(absf(float(audio.get("wind_amount")) - 0.5) < 0.01,
+				"wind volume follows the speed amount")
+			audio.call("set_wind", 0.0)
+			_autotest_check(float(village["hill_radius"]) > 15.0,
+				"icy hill zone covers the ramp corners (radius %.1f)" % float(village["hill_radius"]))
+			_autotest_check(bike.find_children("TyreMark", "", true, false).size() == 2,
+				"both tyres carry a pale spin mark")
 			_autotest_step = 12
 			_feel_state = 0
 			return
@@ -1893,8 +2036,18 @@ func _autotest_feel() -> void:
 				var p := bike.global_position
 				_autotest_check(p.z > -14.7 and p.y > -0.25,
 					"bike stops at the post office instead of passing through (pos %s)" % p)
+				_autotest_check(int(bike.get("bonk_count")) >= 1,
+					"riding into the post office bonks softly instead of dead-stopping")
 				Input.action_press("pedal_forward")
+				Input.action_release("pedal_forward")
 				Input.action_press("steer_right")
+				_feel_frame = Engine.get_physics_frames()
+				_feel_state = 12
+		12:
+			if _phys_elapsed(_feel_frame) >= 0.8:
+				_autotest_check(absf(bike.global_position.x) < 0.4,
+					"A/D alone does not crawl the bike off a wall (pos %s)" % bike.global_position)
+				Input.action_press("pedal_forward")
 				_feel_frame = Engine.get_physics_frames()
 				_feel_state = 9
 		9:
@@ -1966,3 +2119,79 @@ func _autotest_check(ok: bool, what: String) -> void:
 		print("AUTOTEST FAIL: ", what)
 		_autotest_failed = true
 		get_tree().quit(1)
+
+
+func _spawn_delivery_fx(home_id: String) -> void:
+	# Tiny celebration (MUD-162): parcel arcs from basket to door over
+	# ~0.55 s with a particle pop. Controls are never taken away, so a
+	# slow ride-by delivery works exactly like a stopped one.
+	delivery_fx_count += 1
+	var door: Vector3 = village["delivery_points"][home_id] + Vector3(0, 1.1, 0)
+	var start: Vector3 = bike.global_position + Vector3(0, 1.15, 0)
+	var parcel := MeshInstance3D.new()
+	parcel.name = "DeliveryParcel"
+	var box := BoxMesh.new()
+	box.size = Vector3(0.42, 0.32, 0.36)
+	parcel.mesh = box
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.8, 0.62, 0.4)
+	parcel.material_override = mat
+	parcel.global_position = start
+	add_child(parcel)
+	var tween := create_tween()
+	tween.tween_method(func(t: float) -> void:
+		if is_instance_valid(parcel):
+			parcel.global_position = start.lerp(door, t) + Vector3(0, sin(t * PI) * 0.9, 0)
+			parcel.rotation.y = t * TAU
+			parcel.rotation.x = t * PI
+	, 0.0, 1.0, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_callback(func() -> void:
+		_spawn_delivery_pop(door)
+		if is_instance_valid(parcel):
+			parcel.queue_free())
+	# Nearest resident waves; basket parcels already tick down via markers.
+	var best_id := ""
+	var best_dist := INF
+	for person_id in village["npcs"].keys():
+		var npc: Dictionary = village["npcs"][person_id]
+		var dist: float = door.distance_to(npc["position"])
+		if dist < best_dist:
+			best_dist = dist
+			best_id = person_id
+	if best_id != "" and best_dist < 14.0:
+		var npc: Dictionary = village["npcs"][best_id]
+		npc["wave_timer"] = 2.2
+		village["npcs"][best_id] = npc
+
+
+func _spawn_delivery_pop(at: Vector3) -> void:
+	var pop := CPUParticles3D.new()
+	pop.name = "DeliveryPop"
+	pop.global_position = at
+	pop.amount = 22
+	pop.lifetime = 0.7
+	pop.one_shot = true
+	pop.explosiveness = 0.9
+	pop.direction = Vector3(0, 1, 0)
+	pop.spread = 55.0
+	pop.initial_velocity_min = 1.2
+	pop.initial_velocity_max = 2.4
+	pop.gravity = Vector3(0, -3.5, 0)
+	pop.scale_amount_min = 0.6
+	pop.scale_amount_max = 1.2
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.05
+	mesh.height = 0.1
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(1.0, 0.82, 0.35)
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mesh.material = mat
+	pop.mesh = mesh
+	pop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(pop)
+	pop.emitting = true
+	var cleanup := create_tween()
+	cleanup.tween_interval(1.0)
+	cleanup.tween_callback(func() -> void:
+		if is_instance_valid(pop):
+			pop.queue_free())

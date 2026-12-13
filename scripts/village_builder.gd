@@ -680,8 +680,18 @@ func _hill(village: Node3D) -> void:
 	_flutter.append(flag)
 	_label(village, "Summit — best view in the valley", Vector3(-18, top_y + 2.4, -44), 0.42)
 	_tree(village, Vector3(-24.5, top_y, -50), 1.15, Color(0.3, 0.55, 0.32))
-	refs["hill_centre"] = Vector3(-18, 0, -30)
-	refs["hill_radius"] = 14.0
+	var hill_centre := Vector3(-18.0, 0.0, -30.0)
+	refs["hill_centre"] = hill_centre
+	# Winter slows you anywhere on the slope, including the high corners
+	# (e89277c). A fixed 14 m circle missed those corners (~15 m out), so
+	# measure the furthest ramp corner and cover it.
+	var furthest := 0.0
+	for sx in [-1.0, 1.0]:
+		for sy in [-1.0, 1.0]:
+			for sz in [-1.0, 1.0]:
+				var local := Vector3(sx * ramp_size.x, sy * ramp_size.y, sz * ramp_size.z) * 0.5
+				furthest = maxf(furthest, ramp.to_global(local).distance_to(hill_centre))
+	refs["hill_radius"] = furthest + 1.0
 
 
 func _water_material() -> ShaderMaterial:
@@ -1007,6 +1017,16 @@ func _clouds_make(village: Node3D) -> void:
 # --- extra detail & atmosphere -------------------------------------------------
 
 func _details(village: Node3D) -> void:
+	# Gentle bump lips (MUD-165): low dirt wedges you can hop off at speed.
+	# Visual only — the hop itself is a trigger in Main, so landing can
+	# never wedge you against the lip.
+	var bump_spots: Array = [Vector3(-18, 0, -13), Vector3(8, 0, 8), Vector3(20, 0, 10)]
+	refs["bump_spots"] = bump_spots
+	for spot in bump_spots:
+		var lip := _box(village, Vector3(2.6, 0.22, 1.1), spot + Vector3(0, 0.08, 0),
+			Color(0.62, 0.5, 0.34))
+		lip.rotation.x = deg_to_rad(-14.0)
+		lip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_instanced_planting(village)
 	# Bunting over the green: two sagging strings of coloured pennants.
 	_bunting(village, Vector3(-6.5, 3.4, -3.5), Vector3(6.5, 3.4, 7.5))
