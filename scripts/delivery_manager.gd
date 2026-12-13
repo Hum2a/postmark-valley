@@ -1,4 +1,5 @@
 # DeliveryManager — daily parcel rounds.
+# Homes/residents live in data/residents/*.json (resident_data.gd).
 # Five homes in the village; each day three of them get a parcel, rotating
 # through the week so routes vary. Trust is permanent: the first delivery
 # ever opens the garden gate, and it stays open on later days.
@@ -11,24 +12,12 @@ signal all_delivered
 signal trust_unlocked
 
 const PARCELS_PER_DAY: int = 3
-const HOME_IDS: Array[String] = [
-	"rose_cottage", "brook_cottage", "hilltop_cottage",
-	"orchard_cottage", "pond_cottage",
-]
-const HOME_NAMES: Dictionary = {
-	"rose_cottage": "Rose Cottage",
-	"brook_cottage": "Brook Cottage",
-	"hilltop_cottage": "Hilltop Cottage",
-	"orchard_cottage": "Orchard Cottage",
-	"pond_cottage": "Pond Cottage",
-}
-const RESIDENTS: Dictionary = {
-	"rose_cottage": "Mabel",
-	"brook_cottage": "the Hartleys",
-	"hilltop_cottage": "Old Tom",
-	"orchard_cottage": "Priya",
-	"pond_cottage": "the Wrens",
-}
+const ResidentDataScript := preload("res://scripts/resident_data.gd")
+
+# Loaded from data files, kept under the old names so callers don't change.
+var HOME_IDS: Array[String] = ResidentDataScript.home_ids()
+var HOME_NAMES: Dictionary = ResidentDataScript.home_names()
+var RESIDENTS: Dictionary = ResidentDataScript.resident_names()
 
 var parcels_in_satchel: int = 0
 var delivered: Dictionary = {}  # home_id -> bool, for today's targets

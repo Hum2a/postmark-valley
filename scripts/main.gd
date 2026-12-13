@@ -1324,6 +1324,18 @@ func _autotest_tick() -> void:
 			season_manager.set_season(SeasonManagerScript.Season.SUMMER)
 			_autotest_check((village["flowers"][0] as Node3D).visible, "flowers return in summer")
 		11:
+			# MUD-179: homes/residents/dialogue come from data files.
+			_autotest_check(delivery_manager.HOME_IDS.size() == 5
+				and delivery_manager.HOME_IDS[0] == "rose_cottage",
+				"resident data loads 5 homes in order")
+			_autotest_check(delivery_manager.home_name("rose_cottage") == "Rose Cottage"
+				and delivery_manager.resident_name("hilltop_cottage") == "Old Tom",
+				"home and resident names come from data")
+			_autotest_check(dialogue.person_name("mabel") == "Mabel"
+				and dialogue.next_line("priya", false).length() > 10,
+				"dialogue lines come from data")
+			_autotest_check(FileAccess.file_exists("res://data/residents/rose_cottage.json"),
+				"resident data file exists on disk")
 			# Ray from the post office door into the building must be blocked;
 			# a ray across the open green must be clear.
 			var blocked := float(bike.call("camera_clearance_frac",
