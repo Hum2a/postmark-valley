@@ -72,6 +72,7 @@ var _title_angle: float = 0.6
 var current_quality: String = "Medium"
 var settings: Dictionary = {}
 var _graphics_controls: Dictionary = {}
+var _bus_sliders: Dictionary = {}
 var _round_started_at: float = 0.0
 var _elapsed: float = 0.0
 var _gate_angle: float = 0.0
@@ -1146,8 +1147,15 @@ func _build_credits() -> void:
 func _build_settings() -> void:
 	var box := _centre_card("Settings")
 	_settings_panel = box.get_parent().get_parent().get_parent()
-	_settings_box = box
-	_build_graphics_rows(box)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(440, 500)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(scroll)
+	_settings_box = VBoxContainer.new()
+	_settings_box.add_theme_constant_override("separation", 8)
+	scroll.add_child(_settings_box)
+	_build_graphics_rows(_settings_box)
+	_build_audio_rows(_settings_box)
 	_make_button(box, "Back", func() -> void: _close_settings())
 
 
@@ -1259,8 +1267,45 @@ func _apply_graphics_settings() -> void:
 				DisplayServer.window_set_size(Vector2i(int(parts[0]), int(parts[1])))
 
 
+func _build_audio_rows(box: VBoxContainer) -> void:
+	var heading := _make_label(box, "Audio", 22, Color(0.45, 0.16, 0.14))
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for bus_name in audio.BUS_NAMES:
+		var row := HBoxContainer.new()
+		box.add_child(row)
+		var label := _make_label(row, bus_name, 18, Color(0.32, 0.27, 0.22))
+		label.custom_minimum_size = Vector2(110, 0)
+		var slider := HSlider.new()
+		slider.min_value = 0.0
+		slider.max_value = 1.0
+		slider.step = 0.05
+		slider.custom_minimum_size = Vector2(230, 36)
+		slider.set_value_no_signal(audio.get_bus_volume(bus_name))
+		slider.value_changed.connect(func(value: float) -> void:
+			audio.set_bus_volume(bus_name, value))
+		row.add_child(slider)
+		_bus_sliders[bus_name] = slider
+	var mute_row := HBoxContainer.new()
+	box.add_child(mute_row)
+	_mute_check = CheckBox.new()
+	_mute_check.text = "Mute all"
+	_mute_check.set_pressed_no_signal(audio.muted)
+	_mute_check.toggled.connect(func(on: bool) -> void: audio.set_muted(on))
+	mute_row.add_child(_mute_check)
+	_make_button(box, "Test sound", func() -> void: audio.play("delivery_jingle"))
+
+
+func _sync_bus_sliders() -> void:
+	for bus_name in _bus_sliders:
+		(_bus_sliders[bus_name] as HSlider).set_value_no_signal(
+			audio.get_bus_volume(bus_name))
+	if _mute_check:
+		_mute_check.set_pressed_no_signal(audio.muted)
+
+
 func _open_settings(return_to: Control) -> void:
 	_panel_return = return_to
+	_sync_bus_sliders()
 	_show_panel(return_to, false, false)
 	_show_panel(_settings_panel, true)
 	audio.play("ui_open")
@@ -1328,6 +1373,7 @@ func _build_summary() -> void:
 
 
 func _sync_audio_controls() -> void:
+	_sync_bus_sliders()
 	if _volume_slider:
 		_volume_slider.set_value_no_signal(audio.volume)
 	if _mute_check:
@@ -1577,6 +1623,12 @@ func _autotest_tick() -> void:
 				and int(_graphics().get("fps_cap", 0)) == 60,
 				"FPS cap applies and persists in settings")
 			_set_graphics("fps_cap", 0)
+			_autotest_check(_bus_sliders.size() == 6,
+				"audio settings slider per bus")
+			(_bus_sliders["SFX"] as HSlider).value = 0.4
+			_autotest_check(absf(audio.get_bus_volume("SFX") - 0.4) < 0.01,
+				"bus slider applies and saves")
+			(_bus_sliders["SFX"] as HSlider).value = 0.9
 		1:
 			_teleport_bike(village["pickup_point"])
 			_interact()
