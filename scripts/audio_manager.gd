@@ -23,6 +23,7 @@ func _ready() -> void:
 	_streams["complete"] = _melody([523.25, 659.25, 783.99, 1046.5, 1318.5], 0.16, 0.42)
 	_streams["click"] = _tone([880.0], 0.07, 0.25, 18.0)
 	_streams["gate"] = _melody([392.0, 523.25, 659.25], 0.18, 0.38)
+	_streams["tick"] = _tone([2400.0], 0.03, 0.16, 60.0)
 	_streams["thud"] = _tone([90.0, 60.0], 0.18, 0.5, 14.0)
 	_streams["music"] = _music_loop()
 	_music_player = AudioStreamPlayer.new()
