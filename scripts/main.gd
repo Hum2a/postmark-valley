@@ -633,6 +633,7 @@ func _update_sky_and_lamps(delta: float = 1.0 / 60.0) -> void:
 func _process(delta: float) -> void:
 	_elapsed += delta
 	_update_sky_and_lamps(delta)
+	audio.set_daypart(day_cycle.time_of_day)
 	_update_bike_speed_multiplier()
 	_animate_world(delta)
 	_update_hud()
@@ -1184,6 +1185,15 @@ func _autotest_tick() -> void:
 			_autotest_check(winter_stream.loop_mode == AudioStreamWAV.LOOP_FORWARD
 				and winter_stream.data != audio.music_stream("spring").data,
 				"season themes are seamless loops and distinct")
+			audio.set_daypart(23.0)
+			var night_cutoff: float = audio._music_filter.cutoff_hz
+			audio.set_daypart(12.0)
+			_autotest_check(night_cutoff < audio._music_filter.cutoff_hz,
+				"night music variant is softer/filtered vs day")
+			audio.set_music_theme("summer")
+			_autotest_check(audio.current_music_theme == "summer",
+				"music crossfade targets the new theme")
+			audio.set_music_theme("spring")
 		1:
 			_teleport_bike(village["pickup_point"])
 			_interact()
