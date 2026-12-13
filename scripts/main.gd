@@ -25,6 +25,7 @@ const JournalScript := preload("res://scripts/journal.gd")
 const AccessibilityScript := preload("res://scripts/accessibility.gd")
 const UiScalingScript := preload("res://scripts/ui_scaling.gd")
 const PhotoModeScript := preload("res://scripts/photo_mode.gd")
+const LodScript := preload("res://scripts/lod.gd")
 
 enum GameState { TITLE, PLAYING, PAUSED, SUMMARY }
 
@@ -124,6 +125,7 @@ func _ready() -> void:
 	var builder := VillageBuilderScript.new()
 	add_child(builder)
 	village = builder.build(self)
+	LodScript.apply(get_node("Village"))  # visibility ranges (#78)
 	bike = BIKE_SCENE.instantiate()
 	bike.name = "PlayerBike"
 	add_child(bike)
@@ -1745,6 +1747,8 @@ func _autotest_tick() -> void:
 	match _autotest_step:
 		0:
 			_autotest_check(state == GameState.TITLE, "game starts on the title screen")
+			_autotest_check(LodScript.self_test(get_node("Village")).is_empty(),
+				"LOD visibility ranges applied to props, landmarks exempt (#78)")
 			_autotest_check(PhotoModeScript.self_test().is_empty(),
 				"photo mode filters defined (#74)")
 			_autotest_check(UiScalingScript.self_test().is_empty(),
