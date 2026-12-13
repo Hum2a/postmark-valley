@@ -59,6 +59,7 @@ var _round_started_at: float = 0.0
 var _elapsed: float = 0.0
 var _gate_angle: float = 0.0
 var _late_warned_day: int = -1
+var delivery_fx_count: int = 0
 
 var _autotest: bool = false
 var _autotest_step: int = 0
@@ -385,6 +386,7 @@ func _interact() -> void:
 			var home_id: String = target["id"]
 			if delivery_manager.deliver(home_id):
 				audio.play("deliver")
+				_spawn_delivery_fx(home_id)
 				if delivery_manager.total_delivered_ever == 1:
 					_toast("Delivered to %s! Mabel has opened the garden gate for you." %
 						delivery_manager.home_name(home_id))
@@ -1171,6 +1173,8 @@ func _autotest_tick() -> void:
 			_teleport_bike(village["delivery_points"][targets[0]])
 			_interact()
 			_autotest_check(delivery_manager.delivered_count() == 1, "first delivery via interact")
+			_autotest_check(delivery_fx_count >= 1, "delivery parcel toss starts")
+			_autotest_check(bike.controls_enabled, "delivery does not freeze the player")
 			_autotest_check(delivery_manager.garden_shortcut_open, "garden shortcut unlocked by trust")
 		3:
 			_autotest_check(not _blocker_is_solid(village["garden_blocker"]),
@@ -1396,3 +1400,79 @@ func _autotest_check(ok: bool, what: String) -> void:
 		print("AUTOTEST FAIL: ", what)
 		_autotest_failed = true
 		get_tree().quit(1)
+
+
+func _spawn_delivery_fx(home_id: String) -> void:
+	# Tiny celebration (MUD-162): parcel arcs from basket to door over
+	# ~0.55 s with a particle pop. Controls are never taken away, so a
+	# slow ride-by delivery works exactly like a stopped one.
+	delivery_fx_count += 1
+	var door: Vector3 = village["delivery_points"][home_id] + Vector3(0, 1.1, 0)
+	var start: Vector3 = bike.global_position + Vector3(0, 1.15, 0)
+	var parcel := MeshInstance3D.new()
+	parcel.name = "DeliveryParcel"
+	var box := BoxMesh.new()
+	box.size = Vector3(0.42, 0.32, 0.36)
+	parcel.mesh = box
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.8, 0.62, 0.4)
+	parcel.material_override = mat
+	parcel.global_position = start
+	add_child(parcel)
+	var tween := create_tween()
+	tween.tween_method(func(t: float) -> void:
+		if is_instance_valid(parcel):
+			parcel.global_position = start.lerp(door, t) + Vector3(0, sin(t * PI) * 0.9, 0)
+			parcel.rotation.y = t * TAU
+			parcel.rotation.x = t * PI
+	, 0.0, 1.0, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_callback(func() -> void:
+		_spawn_delivery_pop(door)
+		if is_instance_valid(parcel):
+			parcel.queue_free())
+	# Nearest resident waves; basket parcels already tick down via markers.
+	var best_id := ""
+	var best_dist := INF
+	for person_id in village["npcs"].keys():
+		var npc: Dictionary = village["npcs"][person_id]
+		var dist: float = door.distance_to(npc["position"])
+		if dist < best_dist:
+			best_dist = dist
+			best_id = person_id
+	if best_id != "" and best_dist < 14.0:
+		var npc: Dictionary = village["npcs"][best_id]
+		npc["wave_timer"] = 2.2
+		village["npcs"][best_id] = npc
+
+
+func _spawn_delivery_pop(at: Vector3) -> void:
+	var pop := CPUParticles3D.new()
+	pop.name = "DeliveryPop"
+	pop.global_position = at
+	pop.amount = 22
+	pop.lifetime = 0.7
+	pop.one_shot = true
+	pop.explosiveness = 0.9
+	pop.direction = Vector3(0, 1, 0)
+	pop.spread = 55.0
+	pop.initial_velocity_min = 1.2
+	pop.initial_velocity_max = 2.4
+	pop.gravity = Vector3(0, -3.5, 0)
+	pop.scale_amount_min = 0.6
+	pop.scale_amount_max = 1.2
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.05
+	mesh.height = 0.1
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(1.0, 0.82, 0.35)
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mesh.material = mat
+	pop.mesh = mesh
+	pop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(pop)
+	pop.emitting = true
+	var cleanup := create_tween()
+	cleanup.tween_interval(1.0)
+	cleanup.tween_callback(func() -> void:
+		if is_instance_valid(pop):
+			pop.queue_free())
