@@ -102,6 +102,8 @@ var _feel_climbed: bool = false
 
 
 func _ready() -> void:
+	_build_started_msec = Time.get_ticks_msec()
+	_show_loading_overlay()
 	seed(20261212)
 	_setup_input()
 	season_manager = SeasonManagerScript.new()
@@ -137,6 +139,7 @@ func _ready() -> void:
 	_apply_season()
 	_refresh_markers()
 	_autotest = "--autotest" in OS.get_cmdline_user_args() or "--autotest" in OS.get_cmdline_args()
+	_finish_loading()
 	if _autotest:
 		# The autotest drives the real flow: title first, then start.
 		pass
@@ -987,6 +990,39 @@ func set_hud_hidden(hidden: bool) -> void:
 	_update_hud()
 
 
+func _show_loading_overlay() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 10
+	add_child(layer)
+	_loading_overlay = ColorRect.new()
+	_loading_overlay.theme = UiTheme
+	_loading_overlay.color = Color(0.557, 0.788, 0.91, 1)
+	_loading_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(_loading_overlay)
+	_loading_label = _make_label(_loading_overlay,
+		"Postmark Valley\n\nDelivering the village…", 34, Color(0.36, 0.14, 0.09))
+	_loading_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_loading_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_loading_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+
+
+func _finish_loading() -> void:
+	if _loading_overlay == null:
+		return
+	var build_ms := Time.get_ticks_msec() - _build_started_msec
+	_loading_label.text = "Postmark Valley\n\nReady!" if build_ms <= 500 \
+		else "Postmark Valley\n\nVillage delivered."
+	var overlay := _loading_overlay
+	_loading_overlay = null
+	if _autotest:
+		overlay.visible = false
+		return
+	var tween := create_tween()
+	tween.tween_interval(0.35)
+	tween.tween_property(overlay, "modulate:a", 0.0, 0.45)
+	tween.tween_callback(overlay.queue_free)
+
+
 # --- HUD & menus -------------------------------------------------------------------
 
 func _style(bg: Color, radius: int = 12) -> StyleBoxFlat:
@@ -1444,6 +1480,9 @@ func _close_settings() -> void:
 
 
 var _debug_buttons: Array = []
+var _loading_overlay: ColorRect
+var _loading_label: Label
+var _build_started_msec: int = 0
 
 
 func _quit_to_title() -> void:
@@ -1781,6 +1820,13 @@ func _autotest_tick() -> void:
 			_autotest_check(_debug_buttons.size() == 2
 				and (_debug_buttons[0] as Button).visible == OS.is_debug_build(),
 				"pause debug buttons only in debug builds")
+			_autotest_check(str(ProjectSettings.get_setting(
+					"application/boot_splash/image", "")) == "res://assets/splash.png"
+				and ResourceLoader.exists("res://assets/splash.png"),
+				"custom boot splash configured")
+			_autotest_check(_loading_label != null
+				and _loading_label.text.contains("Postmark Valley"),
+				"loading overlay shown while village builds")
 		1:
 			_teleport_bike(village["pickup_point"])
 			_interact()
