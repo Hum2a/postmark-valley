@@ -1443,10 +1443,25 @@ func _close_settings() -> void:
 		_show_panel(_panel_return, true)
 
 
+var _debug_buttons: Array = []
+
+
+func _quit_to_title() -> void:
+	_show_panel(_pause_panel, false, false)
+	state = GameState.TITLE
+	if _title_camera:
+		_title_camera.current = true
+	bike.set("controls_enabled", false)
+	day_cycle.set("paused", true)
+	_refresh_menu_buttons()
+	_show_panel(_title_panel, true)
+
+
 func _build_pause() -> void:
 	var box := _centre_card("Paused")
 	_pause_panel = box.get_parent().get_parent().get_parent()
 	_make_button(box, "Resume", func() -> void: _set_paused(false))
+	_make_button(box, "Settings", func() -> void: _open_settings(_pause_panel))
 	_make_button(box, "Save game", func() -> void:
 		if save_game():
 			_toast("Game saved."))
@@ -1455,38 +1470,18 @@ func _build_pause() -> void:
 			_set_paused(false)
 			_toast("Game loaded."))
 	_make_button(box, "Restart today", func() -> void: restart_day())
-	_make_button(box, "Change season (test)", func() -> void:
+	# Debug-only helpers: invisible in release exports.
+	_debug_buttons.append(_make_button(box, "Change season (test)", func() -> void:
 		season_manager.cycle_season()
-		_toast("Season: %s" % season_manager.season_name()))
-	_make_button(box, "Advance time 2 hours", func() -> void:
+		_toast("Season: %s" % season_manager.season_name())))
+	_debug_buttons.append(_make_button(box, "Advance time 2 hours", func() -> void:
 		day_cycle.advance_hours(2.0)
-		_toast("Time: %s" % day_cycle.time_string()))
-	var volume_row := HBoxContainer.new()
-	box.add_child(volume_row)
-	_make_label(volume_row, "Volume", 18, Color(0.32, 0.27, 0.22))
-	_volume_slider = HSlider.new()
-	_volume_slider.min_value = 0.0
-	_volume_slider.max_value = 1.0
-	_volume_slider.step = 0.05
-	_volume_slider.custom_minimum_size = Vector2(210, 36)
-	_volume_slider.value_changed.connect(func(value: float) -> void: audio.set_volume(value))
-	volume_row.add_child(_volume_slider)
-	_mute_check = CheckBox.new()
-	_mute_check.text = "Mute"
-	_mute_check.add_theme_font_size_override("font_size", 18)
-	_mute_check.add_theme_color_override("font_color", Color(0.32, 0.27, 0.22))
-	_mute_check.toggled.connect(func(on: bool) -> void: audio.set_muted(on))
-	volume_row.add_child(_mute_check)
+		_toast("Time: %s" % day_cycle.time_string())))
+	for button in _debug_buttons:
+		(button as Button).visible = OS.is_debug_build()
 	_make_button(box, "Quit to title", func() -> void:
-		_show_panel(_pause_panel, false, false)
-		state = GameState.TITLE
-		if _title_camera:
-			_title_camera.current = true
-		bike.set("controls_enabled", false)
-		day_cycle.set("paused", true)
-		_refresh_menu_buttons()
-		_show_panel(_title_panel, true))
-	_sync_audio_controls()
+		_show_confirm("Quit to the title screen? Unsaved progress today will be lost.",
+			func() -> void: _quit_to_title()))
 
 
 func _build_summary() -> void:
@@ -1783,6 +1778,9 @@ func _autotest_tick() -> void:
 			_autotest_check(absf(float(bike.get("camera_distance_factor")) - 1.3) < 0.01,
 				"camera distance option applies to bike camera")
 			_set_camera("distance", 1.0)
+			_autotest_check(_debug_buttons.size() == 2
+				and (_debug_buttons[0] as Button).visible == OS.is_debug_build(),
+				"pause debug buttons only in debug builds")
 		1:
 			_teleport_bike(village["pickup_point"])
 			_interact()
