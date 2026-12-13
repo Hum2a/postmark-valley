@@ -9,6 +9,7 @@ const SAMPLE_RATE: int = 22050
 
 var volume: float = 0.8  # legacy master 0..1, persisted
 var muted: bool = false
+var current_surface: String = "road"  # sound hook for AU5 (MUD-164)
 const BUS_NAMES: Array[String] = ["Master", "Music", "SFX", "Ambience", "UI", "Voice"]
 const BUS_DEFAULTS: Dictionary = {"Master": 0.8, "Music": 0.55, "SFX": 0.9,
 	"Ambience": 0.7, "UI": 0.8, "Voice": 0.9}
@@ -100,6 +101,17 @@ func _wind_loop() -> AudioStreamWAV:
 func start_music() -> void:
 	if not _music_player.playing:
 		_music_player.play()
+
+
+func play_surface(surface: String) -> void:
+	# Hook for AU5 surface sounds: today a soft tick pitched per surface,
+	# so the wiring exists and changes are audible but subtle.
+	current_surface = surface
+	var pitches := {"road": 900.0, "path": 700.0, "grass": 420.0,
+		"gravel": 1300.0, "mud": 300.0, "snow": 520.0, "ice": 1600.0}
+	if pitches.has(surface):
+		_streams["surface"] = _tone([pitches[surface]], 0.06, 0.12, 30.0)
+		play("surface")
 
 
 func play(sound_name: String) -> void:

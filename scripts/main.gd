@@ -1109,7 +1109,48 @@ func _animate_world(delta: float) -> void:
 				head.rotation.x = lerpf(head.rotation.x, 0.0, 1.0 - exp(-2.0 * delta))
 
 
+# Subtle per-surface feel (MUD-164): [speed, grip]. Never frustrating.
+const SURFACES: Dictionary = {
+	"road": [1.0, 1.0], "path": [0.97, 0.98], "grass": [0.92, 0.95],
+	"gravel": [0.94, 0.9], "mud": [0.88, 0.85], "snow": [0.9, 0.8],
+	"ice": [0.85, 0.55],
+}
+var _current_surface: String = "road"
+
+
+func surface_at(pos: Vector3) -> String:
+	var season: int = season_manager.current_season
+	var winter := season == SeasonManagerScript.Season.WINTER
+	# Frozen pond and icy hill in winter.
+	if winter and pos.distance_to(village["pond_centre"]) < 7.0:
+		return "ice"
+	if winter and pos.distance_to(village["hill_centre"]) < float(village["hill_radius"]):
+		return "ice"
+	# Spring flood margins are mud.
+	if season == SeasonManagerScript.Season.SPRING \
+			and absf(pos.x + 26.0) < 3.2 and absf(pos.z - 6.0) < 15.0:
+		return "mud"
+	for seg in village.get("surface_segments", []):
+		var size: Vector3 = seg["size"]
+		var centre: Vector3 = seg["pos"]
+		if absf(pos.x - centre.x) <= size.x * 0.5 and absf(pos.z - centre.z) <= size.z * 0.5:
+			return "snow" if winter and seg["kind"] != "road" else seg["kind"]
+	return "snow" if winter else "grass"
+
+
 func _update_bike_speed_multiplier() -> void:
+	var surface := surface_at(bike.global_position)
+	var mods: Array = SURFACES[surface]
+	var season_mult := 1.0
+	if bike.global_position.distance_to(village["hill_centre"]) < float(village["hill_radius"]):
+		season_mult = season_manager.route_speed_multiplier("hill_path")
+	bike.set("speed_multiplier", float(mods[0]) * season_mult)
+	bike.set("grip_multiplier", float(mods[1]))
+	bike.set("surface_name", surface)
+	if surface != _current_surface:
+		_current_surface = surface
+		if absf(float(bike.get("speed"))) > 2.0:
+			audio.call("play_surface", surface)
 	var hill_centre: Vector3 = village["hill_centre"]
 	var radius: float = village["hill_radius"]
 	var mult: float = delivery_manager.mail_speed_multiplier()
@@ -1716,6 +1757,17 @@ func _autotest_tick() -> void:
 			season_manager.set_season(SeasonManagerScript.Season.SUMMER)
 			_autotest_check((village["flowers"][0] as Node3D).visible, "flowers return in summer")
 		11:
+			season_manager.set_season(SeasonManagerScript.Season.SUMMER)
+			_autotest_check(surface_at(Vector3(0, 0, 4)) == "road", "main street is road")
+			_autotest_check(surface_at(Vector3(36, 0, -8)) == "path", "east lane is path")
+			_autotest_check(surface_at(Vector3(-26, 0, -6)) == "gravel", "riverside is gravel")
+			_autotest_check(surface_at(Vector3(20, 0, 30)) == "grass", "open field is grass")
+			season_manager.set_season(SeasonManagerScript.Season.WINTER)
+			_autotest_check(surface_at(Vector3(24, 0, -24)) == "ice", "frozen pond is ice")
+			_autotest_check(surface_at(Vector3(20, 0, 30)) == "snow", "winter field is snow")
+			season_manager.set_season(SeasonManagerScript.Season.SPRING)
+			_autotest_check(surface_at(Vector3(-26, 0, 6)) == "mud", "spring flood margin is mud")
+			season_manager.set_season(SeasonManagerScript.Season.SUMMER)
 			# MUD-179: homes/residents/dialogue come from data files.
 			_autotest_check(delivery_manager.HOME_IDS.size() == 5
 				and delivery_manager.HOME_IDS[0] == "rose_cottage",
