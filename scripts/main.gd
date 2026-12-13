@@ -4,7 +4,8 @@
 # garden gate. Run with `-- --autotest` for a headless check of the loop.
 extends Node3D
 
-const SAVE_PATH: String = "user://savegame.json"
+# Save format v3 lives in save_system.gd (3 slots; v2 save migrates to slot 1).
+const SaveSystemScript := preload("res://scripts/save_system.gd")
 const INTERACT_RANGE: float = 4.0
 const BIKE_SCENE: PackedScene = preload("res://scenes/player_bike.tscn")
 # Preloads (not class_name lookups) so a fresh clone runs before the
@@ -59,6 +60,8 @@ var _round_started_at: float = 0.0
 var _elapsed: float = 0.0
 var _gate_angle: float = 0.0
 var _late_warned_day: int = -1
+var current_slot: int = 1
+var _play_time: float = 0.0
 var _hop_cooldown: float = 0.0
 var delivery_fx_count: int = 0
 
@@ -680,6 +683,8 @@ func _update_sky_and_lamps(delta: float = 1.0 / 60.0) -> void:
 
 func _process(delta: float) -> void:
 	_elapsed += delta
+	if state == GameState.PLAYING:
+		_play_time += delta
 	_update_sky_and_lamps(delta)
 	_update_bike_speed_multiplier()
 	_hop_cooldown = maxf(0.0, _hop_cooldown - delta)
@@ -1018,7 +1023,15 @@ func _build_title() -> void:
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_make_button(box, "Start new game", func() -> void: new_game())
 	_continue_button = _make_button(box, "Continue", func() -> void: continue_game())
-	_continue_button.visible = FileAccess.file_exists(SAVE_PATH)
+	_continue_button.visible = SaveSystemScript.any_save_exists()
+	for slot in range(1, SaveSystemScript.SLOT_COUNT + 1):
+		var meta: Dictionary = SaveSystemScript.slot_metadata(slot)
+		if not meta.is_empty():
+			var captured := slot
+			_make_button(box, "Continue slot %d — Day %d" % [slot, int(meta.get("day", 1))],
+				func() -> void:
+					current_slot = captured
+					continue_game())
 	var controls := _make_label(box,
 		"W/S or arrow keys ride  •  A/D steer  •  Space brake\nE interact  •  B bell  •  R back to post office  •  Esc pause  •  M mute\nController: stick steer  •  RT pedal  •  LT brake  •  A interact  •  X bell",
 		16, Color(0.45, 0.4, 0.35))
@@ -1037,6 +1050,11 @@ func _build_pause() -> void:
 		if load_game():
 			_set_paused(false)
 			_toast("Game loaded."))
+	for slot in range(1, SaveSystemScript.SLOT_COUNT + 1):
+		var captured := slot
+		_make_button(box, "Save to slot %d" % slot, func() -> void:
+			if save_game(captured):
+				_toast("Saved to slot %d." % captured))
 	_make_button(box, "Restart today", func() -> void: restart_day())
 	_make_button(box, "Change season (test)", func() -> void:
 		season_manager.cycle_season()
@@ -1065,7 +1083,7 @@ func _build_pause() -> void:
 		state = GameState.TITLE
 		bike.set("controls_enabled", false)
 		day_cycle.set("paused", true)
-		_continue_button.visible = FileAccess.file_exists(SAVE_PATH)
+		_continue_button.visible = SaveSystemScript.any_save_exists()
 		_show_panel(_title_panel, true))
 	_sync_audio_controls()
 
@@ -1120,38 +1138,30 @@ func _update_hud() -> void:
 
 # --- save / load -------------------------------------------------------------------
 
-func save_game() -> bool:
+func save_game(slot: int = -1) -> bool:
+	if slot > 0:
+		current_slot = slot
 	var state_data: Dictionary = {
-		"version": 2,
 		"day": day_cycle.day,
 		"time_of_day": day_cycle.time_of_day,
 		"season": season_manager.current_season,
 		"delivery": delivery_manager.state_dict(),
 		"bike_position": [bike.global_position.x, bike.global_position.y, bike.global_position.z],
 		"bike_yaw": bike.rotation.y,
+		"play_time": _play_time,
 	}
-	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if file == null:
-		push_error("Could not open save file for writing.")
-		return false
-	file.store_string(JSON.stringify(state_data))
-	file.close()
-	return true
+	return SaveSystemScript.write_slot(current_slot, state_data, _play_time)
 
 
-func load_game() -> bool:
-	if not FileAccess.file_exists(SAVE_PATH):
-		_toast("No save file yet.")
+func load_game(slot: int = -1) -> bool:
+	if slot > 0:
+		current_slot = slot
+	var result: Dictionary = SaveSystemScript.read_slot(current_slot)
+	if not result.get("ok", false):
+		_toast(str(result.get("error", "No save file yet.")))
 		return false
-	var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
-	if file == null:
-		return false
-	var parsed: Variant = JSON.parse_string(file.get_as_text())
-	file.close()
-	if typeof(parsed) != TYPE_DICTIONARY:
-		_toast("That save file looks broken — starting fresh is safest.")
-		return false
-	var data: Dictionary = parsed
+	var data: Dictionary = result["game"]
+	_play_time = float(data.get("play_time", result.get("metadata", {}).get("play_time", 0.0)))
 	day_cycle.day = maxi(1, int(data.get("day", 1)))
 	day_cycle.time_of_day = clampf(float(data.get("time_of_day", 8.0)), 0.0, 23.99)
 	delivery_manager.load_state_dict(data.get("delivery", {}))
@@ -1336,6 +1346,22 @@ func _autotest_tick() -> void:
 				"dialogue lines come from data")
 			_autotest_check(FileAccess.file_exists("res://data/residents/rose_cottage.json"),
 				"resident data file exists on disk")
+			# MUD-180: save v3 slots, v2 migration, future-version refusal.
+			var migrated: Dictionary = SaveSystemScript.migrate(
+				{"version": 2, "day": 4, "season": 1, "delivery": {}})
+			_autotest_check(migrated.get("ok", false) and migrated.get("migrated", false)
+				and int(migrated["game"]["day"]) == 4, "v2 save migrates into slot 1 shape")
+			var future: Dictionary = SaveSystemScript.migrate({"version": 99, "game": {}})
+			_autotest_check(not future.get("ok", true)
+				and str(future.get("error", "")).contains("newer version"),
+				"future save version refused with a friendly message")
+			_autotest_check(save_game(2), "save to slot 2")
+			var meta2: Dictionary = SaveSystemScript.slot_metadata(2)
+			_autotest_check(int(meta2.get("day", 0)) == day_cycle.day
+				and meta2.has("season") and meta2.has("play_time") and meta2.has("timestamp"),
+				"slot metadata has day, season, play time, timestamp")
+			_autotest_check(load_game(2) and current_slot == 2, "load from slot 2")
+			current_slot = 1
 			# Ray from the post office door into the building must be blocked;
 			# a ray across the open green must be clear.
 			var blocked := float(bike.call("camera_clearance_frac",
