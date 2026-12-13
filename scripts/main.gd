@@ -1224,6 +1224,14 @@ func _autotest_tick() -> void:
 			_autotest_check(objective()["text"].contains("Pick up"), "objective points at pickup")
 			_autotest_check(audio._streams.has("music") and audio._streams.has("bell"),
 				"synthesised music and bell exist")
+			for bus_name in ["Master", "Music", "SFX", "Ambience", "UI", "Voice"]:
+				_autotest_check(AudioServer.get_bus_index(bus_name) >= 0,
+					"audio bus exists: " + bus_name)
+			audio.set_bus_volume("Music", 0.5)
+			_autotest_check(absf(audio.get_bus_volume("Music") - 0.5) < 0.01
+				and absf(AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Music"))
+					- linear_to_db(0.5)) < 0.1, "per-bus volume applies to Music bus")
+			audio.set_bus_volume("Music", 0.55)
 		1:
 			_teleport_bike(village["pickup_point"])
 			_interact()
