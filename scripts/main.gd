@@ -27,6 +27,7 @@ const UiScalingScript := preload("res://scripts/ui_scaling.gd")
 const PhotoModeScript := preload("res://scripts/photo_mode.gd")
 const LodScript := preload("res://scripts/lod.gd")
 const DisplayHandlingScript := preload("res://scripts/display_handling.gd")
+const SteamDeckScript := preload("res://scripts/steam_deck.gd")
 
 enum GameState { TITLE, PLAYING, PAUSED, SUMMARY }
 
@@ -136,6 +137,10 @@ func _ready() -> void:
 	_setup_title_camera()
 	_setup_positional_audio()
 	_load_settings()
+	settings = SteamDeckScript.apply_first_run_defaults(settings,
+		{"SteamDeck": OS.get_environment("SteamDeck")},
+		DisplayServer.screen_get_size() if DisplayServer.get_name() != "headless" else Vector2i.ZERO,
+		OS.get_name())
 	if typeof(settings.get("bindings", null)) == TYPE_DICTIONARY:
 		InputBindingsScript.apply_saved(settings["bindings"])
 	_setup_ui()
@@ -1750,6 +1755,8 @@ func _autotest_tick() -> void:
 	match _autotest_step:
 		0:
 			_autotest_check(state == GameState.TITLE, "game starts on the title screen")
+			_autotest_check(SteamDeckScript.self_test().is_empty(),
+				"Steam Deck detection + first-run defaults (#83)")
 			_autotest_check(DisplayHandlingScript.self_test().is_empty(),
 				"display handling: auto-pause rule + window clamp (#82)")
 			_autotest_check(LodScript.self_test(get_node("Village")).is_empty(),
