@@ -5,6 +5,7 @@
 extends Node3D
 
 const SAVE_PATH: String = "user://savegame.json"
+const SETTINGS_PATH: String = "user://settings.json"
 const INTERACT_RANGE: float = 4.0
 const BIKE_SCENE: PackedScene = preload("res://scenes/player_bike.tscn")
 # Preloads (not class_name lookups) so a fresh clone runs before the
@@ -69,6 +70,8 @@ var _positional_audio: Array = []
 var _title_camera: Camera3D
 var _title_angle: float = 0.6
 var current_quality: String = "Medium"
+var settings: Dictionary = {}
+var _graphics_controls: Dictionary = {}
 var _round_started_at: float = 0.0
 var _elapsed: float = 0.0
 var _gate_angle: float = 0.0
@@ -109,7 +112,9 @@ func _ready() -> void:
 	day_cycle.set("paused", true)
 	_setup_title_camera()
 	_setup_positional_audio()
+	_load_settings()
 	_setup_ui()
+	_apply_graphics_settings()
 	season_manager.season_changed.connect(_on_season_changed)
 	delivery_manager.parcels_picked_up.connect(_on_parcels_picked_up)
 	delivery_manager.parcel_delivered.connect(_on_parcel_delivered)
@@ -1142,9 +1147,116 @@ func _build_settings() -> void:
 	var box := _centre_card("Settings")
 	_settings_panel = box.get_parent().get_parent().get_parent()
 	_settings_box = box
-	# Graphics (#60), audio (#61) and camera (#70) rows are added to
-	# _settings_box by their builders; Back is always last.
+	_build_graphics_rows(box)
 	_make_button(box, "Back", func() -> void: _close_settings())
+
+
+func _load_settings() -> void:
+	settings = {}
+	if FileAccess.file_exists(SETTINGS_PATH):
+		var file := FileAccess.open(SETTINGS_PATH, FileAccess.READ)
+		if file:
+			var parsed: Variant = JSON.parse_string(file.get_as_text())
+			file.close()
+			if typeof(parsed) == TYPE_DICTIONARY:
+				settings = parsed
+
+
+func _save_settings() -> void:
+	# Merge so audio keys written by AudioManager survive.
+	var data: Dictionary = {}
+	if FileAccess.file_exists(SETTINGS_PATH):
+		var file := FileAccess.open(SETTINGS_PATH, FileAccess.READ)
+		if file:
+			var parsed: Variant = JSON.parse_string(file.get_as_text())
+			file.close()
+			if typeof(parsed) == TYPE_DICTIONARY:
+				data = parsed
+	for key in settings:
+		data[key] = settings[key]
+	var out := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
+	if out:
+		out.store_string(JSON.stringify(data))
+		out.close()
+
+
+func _settings_row(box: VBoxContainer, label_text: String, options: Array,
+		selected: int, on_pick: Callable) -> OptionButton:
+	var row := HBoxContainer.new()
+	box.add_child(row)
+	var label := _make_label(row, label_text, 18, Color(0.32, 0.27, 0.22))
+	label.custom_minimum_size = Vector2(170, 0)
+	var picker := OptionButton.new()
+	picker.custom_minimum_size = Vector2(190, 40)
+	for option in options:
+		picker.add_item(str(option))
+	picker.selected = clampi(selected, 0, options.size() - 1)
+	picker.item_selected.connect(func(index: int) -> void:
+		audio.play("ui_select")
+		on_pick.call(index))
+	row.add_child(picker)
+	return picker
+
+
+func _graphics() -> Dictionary:
+	return settings.get("graphics", {})
+
+
+func _set_graphics(key: String, value: Variant) -> void:
+	var graphics := _graphics().duplicate()
+	graphics[key] = value
+	settings["graphics"] = graphics
+	_save_settings()
+	_apply_graphics_settings()
+
+
+func _build_graphics_rows(box: VBoxContainer) -> void:
+	var heading := _make_label(box, "Graphics", 22, Color(0.45, 0.16, 0.14))
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var resolutions := ["1280x720", "1600x900", "1920x1080", "2560x1440"]
+	_graphics_controls["resolution"] = _settings_row(box, "Resolution",
+		resolutions, resolutions.find(str(_graphics().get("resolution", "1280x720"))),
+		func(i: int) -> void: _set_graphics("resolution", resolutions[i]))
+	var modes := ["Windowed", "Fullscreen", "Borderless"]
+	_graphics_controls["window_mode"] = _settings_row(box, "Window",
+		modes, modes.find(str(_graphics().get("window_mode", "Windowed"))),
+		func(i: int) -> void: _set_graphics("window_mode", modes[i]))
+	var vsync_options := ["On", "Off", "Adaptive"]
+	_graphics_controls["vsync"] = _settings_row(box, "VSync",
+		vsync_options, vsync_options.find(str(_graphics().get("vsync", "On"))),
+		func(i: int) -> void: _set_graphics("vsync", vsync_options[i]))
+	var fps_options := ["Unlimited", "30", "60", "120"]
+	_graphics_controls["fps_cap"] = _settings_row(box, "FPS cap",
+		fps_options, fps_options.find(str(int(_graphics().get("fps_cap", 0)))) \
+			if int(_graphics().get("fps_cap", 0)) > 0 else 0,
+		func(i: int) -> void: _set_graphics("fps_cap",
+			0 if i == 0 else int(fps_options[i])))
+	_graphics_controls["quality"] = _settings_row(box, "Quality",
+		QualityPresetsScript.NAMES,
+		QualityPresetsScript.NAMES.find(str(_graphics().get("quality", "Medium"))),
+		func(i: int) -> void: _set_graphics("quality", QualityPresetsScript.NAMES[i]))
+
+
+func _apply_graphics_settings() -> void:
+	var graphics := _graphics()
+	Engine.max_fps = int(graphics.get("fps_cap", 0))
+	apply_quality(str(graphics.get("quality", "Medium")))
+	if DisplayServer.get_name() == "headless" or OS.has_feature("web"):
+		return
+	match str(graphics.get("vsync", "On")):
+		"On": DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
+		"Off": DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		"Adaptive": DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ADAPTIVE)
+	match str(graphics.get("window_mode", "Windowed")):
+		"Fullscreen":
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)
+		"Borderless":
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+		_:
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+			var parts := str(graphics.get("resolution", "1280x720")).split("x")
+			if parts.size() == 2:
+				DisplayServer.window_set_size(Vector2i(int(parts[0]), int(parts[1])))
 
 
 func _open_settings(return_to: Control) -> void:
@@ -1458,6 +1570,13 @@ func _autotest_tick() -> void:
 			_autotest_check(get_viewport().msaa_3d == Viewport.MSAA_4X,
 				"High preset uses 4x MSAA")
 			apply_quality("Medium")
+			_autotest_check(_graphics_controls.size() == 5,
+				"graphics settings rows built (resolution/window/vsync/fps/quality)")
+			_set_graphics("fps_cap", 60)
+			_autotest_check(Engine.max_fps == 60
+				and int(_graphics().get("fps_cap", 0)) == 60,
+				"FPS cap applies and persists in settings")
+			_set_graphics("fps_cap", 0)
 		1:
 			_teleport_bike(village["pickup_point"])
 			_interact()
