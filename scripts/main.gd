@@ -54,6 +54,8 @@ var _dialogue_text: Label
 var _continue_button: Button
 var _volume_slider: HSlider
 var _mute_check: CheckBox
+var _rumble_check: CheckBox
+var rumble_enabled: bool = true
 var _dialogue_open: bool = false
 var _round_started_at: float = 0.0
 var _elapsed: float = 0.0
@@ -100,6 +102,8 @@ func _ready() -> void:
 	delivery_manager.all_delivered.connect(_on_all_delivered)
 	delivery_manager.trust_unlocked.connect(_on_trust_unlocked)
 	bike.bell_rung.connect(_on_bell)
+	bike.bonked.connect(func(strength: float) -> void: rumble(0.25 + 0.45 * strength, 0.18))
+	_load_rumble_setting()
 	_apply_season()
 	_refresh_markers()
 	_autotest = "--autotest" in OS.get_cmdline_user_args() or "--autotest" in OS.get_cmdline_args()
@@ -467,6 +471,7 @@ func _on_parcels_picked_up(_count: int) -> void:
 
 
 func _on_parcel_delivered(_home_id: String, _delivered: int, _total: int) -> void:
+	rumble(0.45, 0.22)
 	_refresh_markers()
 
 
@@ -482,8 +487,36 @@ func _on_season_changed(_new_season: int) -> void:
 	_apply_season()
 
 
+func rumble(strength: float, seconds: float) -> bool:
+	# Gentle haptics (MUD-161). Returns whether a pad was actually buzzed.
+	if not rumble_enabled:
+		return false
+	var pads := Input.get_connected_joypads()
+	if pads.is_empty():
+		return false
+	var s := clampf(strength, 0.0, 1.0)
+	Input.start_joy_vibration(pads[0], s * 0.6, s, seconds)
+	return true
+
+
+func set_rumble_enabled(on: bool) -> void:
+	rumble_enabled = on
+	var cfg := ConfigFile.new()
+	cfg.set_value("accessibility", "rumble_enabled", on)
+	cfg.save("user://settings.cfg")
+	if _rumble_check:
+		_rumble_check.set_pressed_no_signal(on)
+
+
+func _load_rumble_setting() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load("user://settings.cfg") == OK:
+		rumble_enabled = bool(cfg.get_value("accessibility", "rumble_enabled", true))
+
+
 func _on_bell() -> void:
 	audio.play("bell")
+	rumble(0.3, 0.12)
 	# Villagers look up when the bell rings nearby.
 	for person_id in village["npcs"].keys():
 		var npc: Dictionary = village["npcs"][person_id]
@@ -1045,6 +1078,13 @@ func _build_pause() -> void:
 	_mute_check.add_theme_color_override("font_color", Color(0.32, 0.27, 0.22))
 	_mute_check.toggled.connect(func(on: bool) -> void: audio.set_muted(on))
 	volume_row.add_child(_mute_check)
+	_rumble_check = CheckBox.new()
+	_rumble_check.text = "Controller rumble"
+	_rumble_check.add_theme_font_size_override("font_size", 18)
+	_rumble_check.add_theme_color_override("font_color", Color(0.32, 0.27, 0.22))
+	_rumble_check.set_pressed_no_signal(rumble_enabled)
+	_rumble_check.toggled.connect(func(on: bool) -> void: set_rumble_enabled(on))
+	box.add_child(_rumble_check)
 	_make_button(box, "Quit to title", func() -> void:
 		_show_panel(_pause_panel, false, false)
 		state = GameState.TITLE
@@ -1303,6 +1343,11 @@ func _autotest_tick() -> void:
 					"brake", "interact", "bell", "pause_game", "respawn", "mute"]:
 				_autotest_check(action_has_joypad(action),
 					"controller binding exists for %s" % action)
+			set_rumble_enabled(false)
+			_autotest_check(rumble(0.5, 0.1) == false,
+				"rumble off switch prevents vibration")
+			set_rumble_enabled(true)
+			_autotest_check(rumble_enabled, "rumble can be turned back on")
 			_autotest_step = 12
 			_feel_state = 0
 			return
