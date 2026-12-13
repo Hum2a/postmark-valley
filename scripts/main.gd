@@ -21,6 +21,7 @@ const QualityPresetsScript := preload("res://scripts/quality_presets.gd")
 const InputBindingsScript := preload("res://scripts/input_bindings.gd")
 const MenuFocusScript := preload("res://scripts/menu_focus.gd")
 const MapScreenScript := preload("res://scripts/map_screen.gd")
+const JournalScript := preload("res://scripts/journal.gd")
 
 enum GameState { TITLE, PLAYING, PAUSED, SUMMARY }
 
@@ -223,6 +224,9 @@ func _input(event: InputEvent) -> void:
 		if _settings_panel and _settings_panel.visible:
 			_close_settings()
 			return
+		if _journal_open:
+			_close_journal()
+			return
 		if _map_open:
 			_close_map()
 			return
@@ -253,8 +257,13 @@ func _input(event: InputEvent) -> void:
 					_close_map()
 				else:
 					_open_map()
-			elif _map_open:
-				pass  # map swallows riding inputs while open
+			elif event.is_action_pressed("open_journal"):
+				if _journal_open:
+					_close_journal()
+				else:
+					_open_journal()
+			elif _map_open or _journal_open:
+				pass  # overlays swallow riding inputs while open
 			elif event.is_action_pressed("pause_game"):
 				_set_paused(true)
 			elif event.is_action_pressed("interact"):
@@ -300,6 +309,7 @@ func start_game() -> void:
 
 
 func new_game() -> void:
+	stamps = []
 	delivery_manager.reset_game()
 	dialogue.reset()
 	day_cycle.day = 1
@@ -513,7 +523,10 @@ func _on_parcels_picked_up(_count: int) -> void:
 	_refresh_markers()
 
 
-func _on_parcel_delivered(_home_id: String, _delivered: int, _total: int) -> void:
+func _on_parcel_delivered(home_id: String, _delivered: int, _total: int) -> void:
+	# One stamp per delivery for the journal album (#66).
+	stamps.append({"home": delivery_manager.home_name(home_id),
+		"day": day_cycle.day, "season": season_manager.season_name()})
 	_refresh_markers()
 
 
@@ -1204,6 +1217,7 @@ func _setup_ui() -> void:
 	_build_pause()
 	_build_summary()
 	_build_map()
+	_build_journal()
 
 
 func _build_title() -> void:
@@ -1615,6 +1629,7 @@ func save_game() -> bool:
 		"delivery": delivery_manager.state_dict(),
 		"bike_position": [bike.global_position.x, bike.global_position.y, bike.global_position.z],
 		"bike_yaw": bike.rotation.y,
+		"stamps": stamps,
 	}
 	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if file == null:
@@ -1641,6 +1656,7 @@ func load_game() -> bool:
 	day_cycle.day = maxi(1, int(data.get("day", 1)))
 	day_cycle.time_of_day = clampf(float(data.get("time_of_day", 8.0)), 0.0, 23.99)
 	delivery_manager.load_state_dict(data.get("delivery", {}))
+	stamps = data.get("stamps", []) if typeof(data.get("stamps", [])) == TYPE_ARRAY else []
 	season_manager.set_season(int(data.get("season", 0)))
 	var pos: Array = data.get("bike_position", [])
 	if pos.size() == 3:
@@ -1696,6 +1712,9 @@ func _autotest_tick() -> void:
 	match _autotest_step:
 		0:
 			_autotest_check(state == GameState.TITLE, "game starts on the title screen")
+			_autotest_check(JournalScript.self_test().is_empty()
+				and _journal_panel != null,
+				"journal: quests/people/stamps pages build (#66)")
 			_autotest_check(MapScreenScript.self_test().is_empty()
 				and _map_panel != null,
 				"map screen: transform, route words, panel built (#65)")
@@ -2214,6 +2233,69 @@ func _open_map() -> void:
 func _close_map() -> void:
 	_map_open = false
 	_show_panel(_map_panel, false)
+	if state == GameState.PLAYING and not _dialogue_open:
+		bike.set("controls_enabled", true)
+	audio.play("ui_back")
+
+
+# --- journal (#66) -------------------------------------------------------------
+
+var stamps: Array = []
+var _journal_panel: Control
+var _journal_label: Label
+var _journal_open: bool = false
+var _journal_tab: int = 0
+
+
+func _build_journal() -> void:
+	var box := _centre_card("Journal")
+	_journal_panel = box.get_parent().get_parent().get_parent()
+	var tabs := HBoxContainer.new()
+	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_child(tabs)
+	for i in JournalScript.TABS.size():
+		var tab_button := Button.new()
+		tab_button.text = JournalScript.TABS[i]
+		tab_button.custom_minimum_size = Vector2(140, 44)
+		var index := i
+		tab_button.pressed.connect(func() -> void:
+			_journal_tab = index
+			audio.play("ui_page")
+			_refresh_journal())
+		tabs.add_child(tab_button)
+	_journal_label = _make_label(box, "", 19, Color(0.32, 0.27, 0.22))
+	_journal_label.custom_minimum_size = Vector2(560, 380)
+	_make_button(box, "Close journal", func() -> void: _close_journal())
+
+
+func _refresh_journal() -> void:
+	match _journal_tab:
+		0:
+			_journal_label.text = JournalScript.quests_page(day_cycle.day,
+				season_manager.season_name(), objective()["text"],
+				delivery_manager.todays_targets, delivery_manager.delivered,
+				delivery_manager.HOME_NAMES, delivery_manager.RESIDENTS,
+				delivery_manager.picked_up_today)
+		1:
+			_journal_label.text = JournalScript.people_page(dialogue.PEOPLE,
+				delivery_manager.RESIDENTS, delivery_manager.trust,
+				delivery_manager.garden_shortcut_open)
+		2:
+			_journal_label.text = JournalScript.stamps_page(stamps,
+				delivery_manager.total_delivered_ever)
+
+
+func _open_journal() -> void:
+	_journal_open = true
+	_refresh_journal()
+	_show_panel(_journal_panel, true)
+	bike.set("controls_enabled", false)
+	audio.play("ui_open")
+
+
+func _close_journal() -> void:
+	_journal_open = false
+	_show_panel(_journal_panel, false)
 	if state == GameState.PLAYING and not _dialogue_open:
 		bike.set("controls_enabled", true)
 	audio.play("ui_back")
