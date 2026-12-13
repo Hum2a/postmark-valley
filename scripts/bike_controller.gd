@@ -604,22 +604,22 @@ func _apply_camera_pose(blend: float, delta: float = 1.0 / 60.0) -> void:
 	var height := lerpf(camera_height, camera_height_at_speed, speed_feel)
 	var target := Vector3(0.0, height, dist)
 	# Camera collision: pull in rather than clipping through a cottage wall.
+	# Problem spots found sweeping the village geometry (MUD-158): the post
+	# office south wall, cottage corners on the east lane, garden-gate posts,
+	# tree trunks by the green, and the hill shoulders. A single centre ray
+	# missed corner clips, so clearance is now the worst of five rays
+	# (centre + up/down/left/right offsets, like a fat camera sphere).
 	if is_inside_tree() and _cam_rig:
 		var desired: Vector3 = _cam_rig.to_global(target)
 		var origin := global_position + Vector3(0, 1.45, 0)
-		var query := PhysicsRayQueryParameters3D.create(origin, desired)
-		query.exclude = [get_rid()]
-		var hit := get_world_3d().direct_space_state.intersect_ray(query)
-		var wanted_frac := 1.0
-		if not hit.is_empty():
-			wanted_frac = clampf(origin.distance_to(hit["position"]) /
-				maxf(origin.distance_to(desired), 0.01), 0.16, 1.0)
-		# Pull in promptly, drift back out gently: no collision pop either way.
-		var collision_rate := 14.0 if wanted_frac < _camera_collision_frac else 3.2
+		var wanted_frac := camera_clearance_frac(origin, desired)
+		# Pull in fast, drift back out gently: no collision pop either way.
+		var collision_rate := 20.0 if wanted_frac < _camera_collision_frac else 3.2
 		_camera_collision_frac = lerpf(_camera_collision_frac, wanted_frac,
 			1.0 - exp(-collision_rate * clampf(delta, 0.0, 0.05)))
-		target.z *= _camera_collision_frac * (0.92 if _camera_collision_frac < 0.99 else 1.0)
-		target.y = lerpf(1.6, height, _camera_collision_frac)
+		target.z *= _camera_collision_frac * (0.88 if _camera_collision_frac < 0.99 else 1.0)
+		# Lift a little when squeezed, so we look over fences, not into them.
+		target.y = lerpf(1.9, height, _camera_collision_frac)
 	if blend >= 1.0:
 		_camera.position = target
 		_camera.fov = lerpf(camera_fov, camera_fov_at_speed, speed_feel)
@@ -654,3 +654,21 @@ func speed_kmh() -> float:
 	# Show the speed you are actually moving, not the speed the pedals are asking for.
 	# Bonking a wall then reads as 0 km/h instead of a stuck "50".
 	return Vector2(velocity.x, velocity.z).length() * 3.6
+
+func camera_clearance_frac(origin: Vector3, desired: Vector3) -> float:
+	# 1 = the whole way to `desired` is clear. Less = a wall is in the way,
+	# and the camera should sit that fraction of the way there.
+	if not is_inside_tree():
+		return 1.0
+	var space := get_world_3d().direct_space_state
+	var right := global_transform.basis.x * 0.35
+	var worst := 1.0
+	for offset in [Vector3.ZERO, Vector3(0, 0.35, 0), Vector3(0, -0.3, 0), right, -right]:
+		var query := PhysicsRayQueryParameters3D.create(origin + offset, desired + offset)
+		query.exclude = [get_rid()]
+		var hit := space.intersect_ray(query)
+		if not hit.is_empty():
+			var frac := clampf(origin.distance_to(hit["position"]) /
+				maxf(origin.distance_to(desired), 0.01), 0.12, 1.0)
+			worst = minf(worst, frac)
+	return worst
