@@ -32,6 +32,7 @@ const SteamManagerScript := preload("res://scripts/steam_manager.gd")
 const AchievementsScript := preload("res://scripts/achievements.gd")
 const SaveCloudScript := preload("res://scripts/save_cloud.gd")
 const RichPresenceScript := preload("res://scripts/rich_presence.gd")
+const DemoModeScript := preload("res://scripts/demo_mode.gd")
 
 enum GameState { TITLE, PLAYING, PAUSED, SUMMARY }
 
@@ -379,6 +380,9 @@ func continue_game() -> void:
 
 
 func start_next_day() -> void:
+	if DemoModeScript.demo_finished(day_cycle.day, _demo_enabled()):
+		_show_demo_end()
+		return
 	day_cycle.day += 1
 	day_cycle.time_of_day = 8.0
 	# The season turns every three days, so routes keep changing.
@@ -1285,6 +1289,7 @@ func _setup_ui() -> void:
 	_build_summary()
 	_build_map()
 	_build_journal()
+	_build_demo_end()
 
 
 func _build_title() -> void:
@@ -1780,6 +1785,9 @@ func _autotest_tick() -> void:
 	match _autotest_step:
 		0:
 			_autotest_check(state == GameState.TITLE, "game starts on the title screen")
+			_autotest_check(DemoModeScript.self_test().is_empty()
+				and _demo_panel != null,
+				"demo mode: flag, day-2 end, wishlist placeholder (#107)")
 			_autotest_check(_overlay_pause_logic_ok(),
 				"overlay pause only resumes its own pause (#101)")
 			_autotest_check(rich_presence.self_test().is_empty(),
@@ -2644,3 +2652,37 @@ func _overlay_pause_logic_ok() -> bool:
 	var ok := state == was_state and not _paused_by_overlay
 	_on_overlay_toggled(false)
 	return ok and state == was_state
+
+
+# --- demo mode (#107) ----------------------------------------------------------
+
+var _demo_panel: Control
+
+
+func _demo_enabled() -> bool:
+	return DemoModeScript.is_demo(OS.get_cmdline_user_args(),
+		OS.has_feature("demo"),
+		bool(ProjectSettings.get_setting("demo/enabled", false)))
+
+
+func _build_demo_end() -> void:
+	var box := _centre_card("Demo Complete")
+	_demo_panel = box.get_parent().get_parent().get_parent()
+	var text := _make_label(box, DemoModeScript.end_screen_text(),
+		20, Color(0.32, 0.27, 0.22))
+	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_make_button(box, "Wishlist on Steam", func() -> void:
+		OS.shell_open(DemoModeScript.wishlist_url(
+			str(ProjectSettings.get_setting("demo/wishlist_url", "")))))
+	_make_button(box, "Back to title", func() -> void:
+		_show_panel(_demo_panel, false, false)
+		_quit_to_title())
+	_make_button(box, "Quit", func() -> void: get_tree().quit())
+
+
+func _show_demo_end() -> void:
+	_show_panel(_summary_panel, false, false)
+	_show_panel(_demo_panel, true)
+	bike.set("controls_enabled", false)
+	day_cycle.set("paused", true)
+	audio.play("complete")
