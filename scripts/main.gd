@@ -7,6 +7,7 @@ extends Node3D
 # Save format v3 lives in save_system.gd (3 slots; v2 save migrates to slot 1).
 const SaveSystemScript := preload("res://scripts/save_system.gd")
 const SortingGameScript := preload("res://scripts/sorting_game.gd")
+const RequestManagerScript := preload("res://scripts/request_manager.gd")
 const INTERACT_RANGE: float = 4.0
 const BIKE_SCENE: PackedScene = preload("res://scenes/player_bike.tscn")
 # Preloads (not class_name lookups) so a fresh clone runs before the
@@ -24,6 +25,7 @@ var season_manager: Node
 var delivery_manager: Node
 var day_cycle: Node
 var dialogue: Node
+var requests: Node
 var audio: Node
 var bike: CharacterBody3D
 var village: Dictionary = {}
@@ -104,8 +106,9 @@ func _ready() -> void:
 	delivery_manager = DeliveryManagerScript.new()
 	day_cycle = DayCycleScript.new()
 	dialogue = DialogueScript.new()
+	requests = RequestManagerScript.new()
 	audio = AudioManagerScript.new()
-	for node in [season_manager, delivery_manager, day_cycle, dialogue, audio]:
+	for node in [season_manager, delivery_manager, day_cycle, dialogue, requests, audio]:
 		add_child(node)
 	_setup_lighting()
 	var builder := VillageBuilderScript.new()
@@ -124,6 +127,9 @@ func _ready() -> void:
 	delivery_manager.all_delivered.connect(_on_all_delivered)
 	delivery_manager.trust_unlocked.connect(_on_trust_unlocked)
 	delivery_manager.unlock_gained.connect(_on_unlock_gained)
+	requests.request_completed.connect(_on_request_completed)
+	requests.request_advanced.connect(func(_id: String, text: String) -> void:
+		_toast("Request: " + text))
 	bike.bell_rung.connect(_on_bell)
 	bike.bonked.connect(func(_strength: float) -> void: audio.play("thud"))
 	bike.freewheel_tick.connect(func() -> void: audio.play("tick"))
@@ -315,6 +321,7 @@ func new_game() -> void:
 	sorting_done_today = false
 	delivery_manager.reset_game()
 	dialogue.reset()
+	requests.reset_game()
 	day_cycle.day = 1
 	day_cycle.time_of_day = 8.0
 	season_manager.set_season(0)
@@ -386,7 +393,7 @@ func _set_paused(paused: bool) -> void:
 	if paused and state == GameState.PLAYING:
 		state = GameState.PAUSED
 		if _journal_label:
-			_journal_label.text = delivery_manager.journal_text()
+			_journal_label.text = delivery_manager.journal_text() + "\n" + requests.journal_text()
 		_show_panel(_pause_panel, true)
 		bike.set("controls_enabled", false)
 		day_cycle.set("paused", true)
@@ -522,6 +529,11 @@ func _open_dialogue(person_id: String) -> void:
 		delivery_manager.gain_trust(home_id, 1, "chat")
 	_dialogue_name.text = dialogue.person_name(person_id)
 	_dialogue_text.text = dialogue.next_line(person_id, delivery_manager.garden_shortcut_open)
+	requests.handle_event({"type": "visit", "person_id": person_id})
+	var giver_home: String = delivery_manager.ResidentDataScript.home_for_person(person_id)
+	var offers: Array = requests.available_for_home(giver_home)
+	if not offers.is_empty() and requests.start(str(offers[0]["id"])):
+		_dialogue_text.text += "\n\n" + str(offers[0].get("offer", ""))
 	_show_panel(_dialogue_panel, true)
 	bike.set("controls_enabled", false)
 	audio.play("click")
@@ -538,9 +550,19 @@ func _on_parcels_picked_up(_count: int) -> void:
 	_refresh_markers()
 
 
-func _on_parcel_delivered(_home_id: String, _delivered: int, _total: int) -> void:
+func _on_parcel_delivered(home_id: String, _delivered: int, _total: int) -> void:
 	_refresh_markers()
+	requests.handle_event({"type": "deliver", "home_id": home_id})
 	autosave("delivery")
+
+
+func _on_request_completed(request_id: String, reward_text: String) -> void:
+	var reward: Dictionary = requests.definition(request_id).get("reward", {})
+	if reward.has("trust_home"):
+		delivery_manager.gain_trust(str(reward["trust_home"]),
+			int(reward.get("trust", 1)), "quest")
+	_toast("Request complete! " + reward_text)
+	audio.play("complete")
 
 
 # Shows the spinning icon, saves to the current slot, keeps the icon up
@@ -805,6 +827,8 @@ func _process(delta: float) -> void:
 			and _late_warned_day != day_cycle.day and not delivery_manager.is_round_complete():
 		_late_warned_day = day_cycle.day
 		_toast("Evening is drawing in — lamps are lit, take your time.")
+	if state == GameState.PLAYING and bike.global_position.distance_to(Vector3(0, 0, 2)) < 7.5:
+		requests.handle_event({"type": "find", "place": "green"})
 	if _autotest:
 		_autotest_tick()
 
@@ -1325,6 +1349,9 @@ func _update_hud() -> void:
 		delivery_manager.satchel_summary(), delivery_manager.delivered_count(),
 		delivery_manager.parcels_total(), delivery_manager.trust,
 		str(int(round(bike.call("speed_kmh"))))]
+	var request_line: String = requests.hud_text()
+	if request_line != "":
+		_status_label.text += "\n" + request_line
 	var obj := objective()
 	var target_pos: Vector3 = obj["position"]
 	var dist := bike.global_position.distance_to(target_pos)
@@ -1359,6 +1386,7 @@ func save_game(slot: int = -1) -> bool:
 		"free_roam": free_roam,
 		"sorting_enabled": sorting_enabled,
 		"sorting_done_today": sorting_done_today,
+		"requests": requests.state_dict(),
 	}
 	return SaveSystemScript.write_slot(current_slot, state_data, _play_time)
 
@@ -1378,6 +1406,7 @@ func load_game(slot: int = -1) -> bool:
 	free_roam = bool(data.get("free_roam", false))
 	sorting_enabled = bool(data.get("sorting_enabled", true))
 	sorting_done_today = bool(data.get("sorting_done_today", false))
+	requests.load_state_dict(data.get("requests", {}))
 	delivery_manager.load_state_dict(data.get("delivery", {}))
 	season_manager.set_season(int(data.get("season", 0)))
 	var pos: Array = data.get("bike_position", [])
@@ -1658,6 +1687,18 @@ func _autotest_tick() -> void:
 			_autotest_check(delivery_manager.has_unlock("pond_bench")
 				and delivery_manager.journal_text().contains("★"),
 				"trust level unlocks wired effects, shown in journal")
+			# MUD-191: requests with deliver/visit/find steps.
+			_autotest_check(requests.REQUESTS.size() >= 3,
+				"request data has 3+ favours")
+			var rm: Node = RequestManagerScript.new()
+			add_child(rm)
+			rm.start("tom_lost_scarf")
+			rm.handle_event({"type": "find", "place": "green"})
+			var finished: Array = rm.handle_event({"type": "visit", "person_id": "tom"})
+			_autotest_check(finished.has("tom_lost_scarf")
+				and rm.state_dict()["completed"].has("tom_lost_scarf"),
+				"request steps advance and complete, saved in state")
+			rm.queue_free()
 			# Ray from the post office door into the building must be blocked;
 			# a ray across the open green must be clear.
 			var blocked := float(bike.call("camera_clearance_frac",
