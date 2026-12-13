@@ -23,6 +23,7 @@ const MenuFocusScript := preload("res://scripts/menu_focus.gd")
 const MapScreenScript := preload("res://scripts/map_screen.gd")
 const JournalScript := preload("res://scripts/journal.gd")
 const AccessibilityScript := preload("res://scripts/accessibility.gd")
+const UiScalingScript := preload("res://scripts/ui_scaling.gd")
 
 enum GameState { TITLE, PLAYING, PAUSED, SUMMARY }
 
@@ -1175,7 +1176,7 @@ func _setup_ui() -> void:
 	_toast_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_toast_label.offset_left = -420
 	_toast_label.offset_right = 420
-	_toast_label.offset_top = 72
+	_toast_label.offset_top = 96  # below the objective bar at every aspect (#72)
 	_toast_label.custom_minimum_size = Vector2(840, 0)
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_prompt_label = _make_label(_hud, "", 24, Color(1.0, 0.9, 0.55))
@@ -1726,6 +1727,8 @@ func _autotest_tick() -> void:
 	match _autotest_step:
 		0:
 			_autotest_check(state == GameState.TITLE, "game starts on the title screen")
+			_autotest_check(UiScalingScript.self_test().is_empty(),
+				"UI scaling: 16:9/16:10/ultrawide classification + panel fits (#72)")
 			_autotest_check(AccessibilityScript.self_test().is_empty()
 				and _subtitle_label != null,
 				"accessibility options + subtitles present (#69)")
