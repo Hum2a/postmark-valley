@@ -58,6 +58,7 @@ signal bell_rung
 var camera_sensitivity: float = 1.0
 var camera_invert_look: bool = false
 var camera_distance_factor: float = 1.0
+var reduce_motion: bool = false  # accessibility (#69): no FOV kick/shake
 ## How far the bike sticks to the ground over a lip or the hill crest.
 ## Stops the camera (and the rider) from bouncing off a gentle slope.
 @export var floor_snap: float = 0.5
@@ -604,6 +605,8 @@ func _apply_camera_pose(blend: float, delta: float = 1.0 / 60.0) -> void:
 	var t := clampf(absf(speed) / maxf(max_speed, 0.1), 0.0, 1.0)
 	# Smoothstep: FOV and pullback ease in, they don't pop at the first pedal.
 	var speed_feel := t * t * (3.0 - 2.0 * t)
+	if reduce_motion:
+		speed_feel = 0.0  # fixed FOV/distance, no speed kick
 	var dist := lerpf(camera_distance, camera_distance_at_speed, speed_feel) * camera_distance_factor
 	var height := lerpf(camera_height, camera_height_at_speed, speed_feel)
 	var target := Vector3(0.0, height, dist)
@@ -650,7 +653,7 @@ func _elapsed_bell() -> float:
 
 
 func ring_bell() -> void:
-	_bell_shake = 1.0
+	_bell_shake = 0.0 if reduce_motion else 1.0
 	bell_rung.emit()
 
 
