@@ -2345,6 +2345,9 @@ func _autotest_bike_regressions() -> void:
 		_autotest_check(village.has("ambient_life") and village["ambient_life"].size() >= 6, "ambient life: cats and ducks")
 		_autotest_check(village.has("post_office_counter"), "post office front counter")
 		_autotest_check(village["seasonal_particles"].has("rain"), "weather: spring rain particles")
+	if not _autotest_failed:
+		preload("res://scripts/tests/progression_autotest.gd").run(self, _autotest_check)
+	if not _autotest_failed:
 		print("AUTOTEST PASS — full game loop verified (%d checks, %.0f fps in this run)" % [
 			_autotest_count, Engine.get_frames_per_second()])
 		get_tree().quit(0)

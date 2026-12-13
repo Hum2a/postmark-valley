@@ -11,8 +11,38 @@ const LEGACY_PATH: String = "user://savegame.json"
 const BROKEN_SAVE: String = "That save file looks broken — starting fresh is safest."
 
 
+static var _autotest_root := ""
+
 static func slot_path(slot: int) -> String:
-	return "user://savegame_slot%d.json" % clampi(slot, 1, SLOT_COUNT)
+	var folder := "user://" if _autotest_root.is_empty() else _autotest_root + "/"
+	return folder + ("savegame_slot%d.json" % clampi(slot, 1, SLOT_COUNT))
+
+static func legacy_path() -> String:
+	return LEGACY_PATH if _autotest_root.is_empty() else _autotest_root + "/savegame.json"
+
+static func begin_autotest_sandbox() -> bool:
+	# Never redirect saves during normal play. Tests use a new empty directory,
+	# including when a local player invokes --autotest in their regular profile.
+	if not _autotest_root.is_empty() or ("--autotest" not in OS.get_cmdline_user_args()
+			and "--autotest" not in OS.get_cmdline_args()):
+		return false
+	var folder := "user://autotest-progression-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec()]
+	var absolute := ProjectSettings.globalize_path(folder)
+	if DirAccess.dir_exists_absolute(absolute) or DirAccess.make_dir_absolute(absolute) != OK:
+		return false
+	_autotest_root = folder
+	return true
+
+static func end_autotest_sandbox() -> bool:
+	if _autotest_root.is_empty():
+		return false
+	var absolute := ProjectSettings.globalize_path(_autotest_root)
+	_autotest_root = ""
+	var ok := true
+	for name: String in DirAccess.get_files_at(absolute):
+		if DirAccess.remove_absolute(absolute.path_join(name)) != OK:
+			ok = false
+	return DirAccess.remove_absolute(absolute) == OK and ok
 
 
 static func wrap_save(game: Dictionary, slot: int, play_time: float) -> Dictionary:
@@ -122,7 +152,7 @@ static func _write_failed(slot: int, stage: String) -> bool:
 
 static func write_slot(slot: int, game: Dictionary, play_time: float) -> bool:
 	slot = clampi(slot, 1, SLOT_COUNT)
-	return _write_slot_at(slot_path(slot), LEGACY_PATH, slot, game, play_time)
+	return _write_slot_at(slot_path(slot), legacy_path(), slot, game, play_time)
 
 
 static func _write_slot_at(path: String, legacy: String, slot: int, game: Dictionary, play_time: float) -> bool:
@@ -161,7 +191,7 @@ static func _write_slot_at(path: String, legacy: String, slot: int, game: Dictio
 
 static func read_slot(slot: int) -> Dictionary:
 	slot = clampi(slot, 1, SLOT_COUNT)
-	return _read_slot_at(slot_path(slot), LEGACY_PATH, slot)
+	return _read_slot_at(slot_path(slot), legacy_path(), slot)
 
 
 static func _read_slot_at(path: String, legacy: String, slot: int) -> Dictionary:
@@ -193,7 +223,7 @@ static func slot_metadata(slot: int) -> Dictionary:
 
 
 static func any_save_exists() -> bool:
-	if FileAccess.file_exists(LEGACY_PATH):
+	if FileAccess.file_exists(legacy_path()):
 		return true
 	for slot in range(1, SLOT_COUNT + 1):
 		var path := slot_path(slot)
