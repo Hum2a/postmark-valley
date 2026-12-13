@@ -20,6 +20,7 @@ const UiTheme: Theme = preload("res://assets/ui/theme.tres")
 const QualityPresetsScript := preload("res://scripts/quality_presets.gd")
 const InputBindingsScript := preload("res://scripts/input_bindings.gd")
 const MenuFocusScript := preload("res://scripts/menu_focus.gd")
+const MapScreenScript := preload("res://scripts/map_screen.gd")
 
 enum GameState { TITLE, PLAYING, PAUSED, SUMMARY }
 
@@ -222,6 +223,9 @@ func _input(event: InputEvent) -> void:
 		if _settings_panel and _settings_panel.visible:
 			_close_settings()
 			return
+		if _map_open:
+			_close_map()
+			return
 		if _dialogue_open:
 			_close_dialogue()
 			return
@@ -244,7 +248,14 @@ func _input(event: InputEvent) -> void:
 			if event.is_action_pressed("interact"):
 				start_game()
 		GameState.PLAYING:
-			if event.is_action_pressed("pause_game"):
+			if event.is_action_pressed("open_map"):
+				if _map_open:
+					_close_map()
+				else:
+					_open_map()
+			elif _map_open:
+				pass  # map swallows riding inputs while open
+			elif event.is_action_pressed("pause_game"):
 				_set_paused(true)
 			elif event.is_action_pressed("interact"):
 				_interact()
@@ -1192,6 +1203,7 @@ func _setup_ui() -> void:
 	_build_confirm()
 	_build_pause()
 	_build_summary()
+	_build_map()
 
 
 func _build_title() -> void:
@@ -1684,6 +1696,9 @@ func _autotest_tick() -> void:
 	match _autotest_step:
 		0:
 			_autotest_check(state == GameState.TITLE, "game starts on the title screen")
+			_autotest_check(MapScreenScript.self_test().is_empty()
+				and _map_panel != null,
+				"map screen: transform, route words, panel built (#65)")
 			_autotest_check(MenuFocusScript.self_test(_title_panel).is_empty(),
 				"controller menu navigation: pad ui actions + focus chain (#63)")
 			_autotest_check(InputBindingsScript.self_test().is_empty(),
@@ -2146,3 +2161,59 @@ func _capture_rebind(event: InputEvent) -> void:
 		if conflict2 != "":
 			_toast("That button was taken from %s." % \
 				InputBindingsScript.ACTIONS[conflict2]["label"])
+
+
+# --- map screen (#65) ----------------------------------------------------------
+
+var _map_panel: Control
+var _map_screen: Control
+var _map_open: bool = false
+
+
+func _build_map() -> void:
+	var dim := ColorRect.new()
+	dim.theme = UiTheme
+	dim.color = Color(0.08, 0.1, 0.16, 0.55)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_hud.add_child(dim)
+	var centre := CenterContainer.new()
+	centre.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.add_child(centre)
+	_map_screen = MapScreenScript.new()
+	_map_screen.custom_minimum_size = Vector2(880, 620)
+	centre.add_child(_map_screen)
+	_map_panel = dim
+	_map_panel.visible = false
+
+
+func _open_map() -> void:
+	var homes: Array = []
+	for home_id in delivery_manager.HOME_IDS:
+		homes.append({"id": home_id, "name": delivery_manager.home_name(home_id),
+			"position": village["delivery_points"][home_id],
+			"target": delivery_manager.todays_targets.has(home_id),
+			"delivered": bool(delivery_manager.delivered.get(home_id, false))})
+	_map_screen.homes = homes
+	_map_screen.pickup_point = village["pickup_point"]
+	_map_screen.player_position = bike.global_position
+	_map_screen.player_yaw = bike.rotation.y
+	_map_screen.season_name = season_manager.season_name()
+	var states: Dictionary = {}
+	for route in season_manager.ROUTE_NAMES:
+		states[route] = season_manager.get_route_state(route)
+	_map_screen.route_states = states
+	_map_screen.colourblind_safe = bool(settings.get("accessibility", {}).get(
+		"colourblind_safe", false)) if typeof(settings.get("accessibility", {})) == TYPE_DICTIONARY else false
+	_map_open = true
+	_show_panel(_map_panel, true)
+	_map_screen.queue_redraw()
+	bike.set("controls_enabled", false)
+	audio.play("ui_open")
+
+
+func _close_map() -> void:
+	_map_open = false
+	_show_panel(_map_panel, false)
+	if state == GameState.PLAYING and not _dialogue_open:
+		bike.set("controls_enabled", true)
+	audio.play("ui_back")
