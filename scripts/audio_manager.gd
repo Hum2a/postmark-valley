@@ -13,6 +13,11 @@ const BUS_NAMES: Array[String] = ["Master", "Music", "SFX", "Ambience", "UI", "V
 const BUS_DEFAULTS: Dictionary = {"Master": 0.8, "Music": 0.55, "SFX": 0.9,
 	"Ambience": 0.7, "UI": 0.8, "Voice": 0.9}
 # Which bus each named sound belongs on.
+const VOICE_PROFILES: Dictionary = {
+	"mabel": {"pitch": 330.0, "rate": 0.085, "warmth": 0.5},
+	"tom": {"pitch": 145.0, "rate": 0.13, "warmth": 0.7},
+	"priya": {"pitch": 265.0, "rate": 0.075, "warmth": 0.35},
+}
 const SURFACE_SOUND: Dictionary = {
 	"road": {"smooth": 0.72, "gain": 0.20, "seed": 11},
 	"grass": {"smooth": 0.90, "gain": 0.13, "seed": 12},
@@ -32,6 +37,9 @@ var _chain_player: AudioStreamPlayer
 var _bike_surface: String = ""
 var _brake_cooldown: float = 0.0
 var _hover_cooldown_msec: int = 0
+var _voice_queue: Array = []  # [person, syllables_left]
+var _voice_timer: float = 0.0
+var _voice_rng := RandomNumberGenerator.new()
 var _ambience_players: Dictionary = {}
 var ambience_targets: Dictionary = {}  # layer -> 0..1, for tests/UI
 
@@ -56,6 +64,8 @@ func _ready() -> void:
 	_streams["ui_back"] = _melody([783.99, 587.33], 0.08, 0.20)
 	_streams["ui_open"] = _melody([659.25, 880.0], 0.09, 0.20)
 	_streams["ui_page"] = _noise_loop(0.22, 0.35, 0.20, 31)
+	for person in VOICE_PROFILES:
+		_streams["voice_" + person] = _babble_blip(VOICE_PROFILES[person])
 	_streams["delivery_jingle"] = _melody([783.99, 987.77, 1174.66, 1567.98], 0.11, 0.30)
 	_streams["click"] = _streams["ui_select"]
 	_streams["gate"] = _melody([392.0, 523.25, 659.25], 0.18, 0.38)
@@ -243,6 +253,57 @@ func play(sound_name: String) -> void:
 			p.volume_db = 0.0
 			p.play()
 			return
+
+
+func play_voice(person_id: String, text: String) -> void:
+	if muted or not VOICE_PROFILES.has(person_id):
+		return
+	var syllables := clampi(int(ceil(text.length() / 7.0)), 2, 18)
+	_voice_queue = [person_id, syllables]
+	_voice_timer = 0.0
+
+
+func stop_voice() -> void:
+	_voice_queue = []
+
+
+func _process(delta: float) -> void:
+	if _voice_queue.is_empty():
+		return
+	_voice_timer -= delta
+	if _voice_timer > 0.0:
+		return
+	var person_id: String = _voice_queue[0]
+	var profile: Dictionary = VOICE_PROFILES[person_id]
+	for player in _voice_players:
+		if not player.playing:
+			player.stream = _streams["voice_" + person_id]
+			player.bus = "Voice"
+			player.pitch_scale = _voice_rng.randf_range(0.92, 1.1)
+			player.volume_db = -4.0
+			player.play()
+			break
+	_voice_queue[1] = int(_voice_queue[1]) - 1
+	_voice_timer = float(profile["rate"]) * _voice_rng.randf_range(0.85, 1.25)
+	if int(_voice_queue[1]) <= 0:
+		_voice_queue = []
+
+
+func _babble_blip(profile: Dictionary) -> AudioStreamWAV:
+	var seconds := 0.11
+	var count := int(seconds * SAMPLE_RATE)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var pitch: float = profile["pitch"]
+	var warmth: float = profile["warmth"]
+	for i in count:
+		var t := float(i) / SAMPLE_RATE
+		var env := sin(PI * float(i) / float(count))
+		var wobble := 1.0 + 0.06 * sin(TAU * 9.0 * t)
+		samples[i] = (sin(TAU * pitch * wobble * t)
+			+ warmth * sin(TAU * pitch * 2.02 * wobble * t)
+			+ 0.18 * sin(TAU * pitch * 3.1 * t)) * env * env * 0.30
+	return _wav(samples)
 
 
 func update_ambience(season: int, hour: float, pos: Vector3) -> void:

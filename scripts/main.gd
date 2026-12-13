@@ -405,6 +405,7 @@ func _open_dialogue(person_id: String) -> void:
 	_dialogue_open = true
 	_dialogue_name.text = dialogue.person_name(person_id)
 	_dialogue_text.text = dialogue.next_line(person_id, delivery_manager.garden_shortcut_open)
+	audio.play_voice(person_id, _dialogue_text.text)
 	_show_panel(_dialogue_panel, true)
 	bike.set("controls_enabled", false)
 	audio.play("ui_page")
@@ -412,6 +413,7 @@ func _open_dialogue(person_id: String) -> void:
 
 func _close_dialogue() -> void:
 	_dialogue_open = false
+	audio.stop_voice()
 	_show_panel(_dialogue_panel, false)
 	if state == GameState.PLAYING:
 		bike.set("controls_enabled", true)
@@ -1244,6 +1246,14 @@ func _autotest_tick() -> void:
 				_autotest_check(audio._streams.has(ui_sound)
 					and audio.SOUND_BUS[ui_sound] == "UI",
 					"UI sound on UI bus: " + ui_sound)
+			_autotest_check(audio._streams["voice_mabel"].data
+				!= audio._streams["voice_tom"].data,
+				"residents have distinct synthetic babble voices")
+			audio.play_voice("mabel", "Morning, dear! Parcels for the cottages today.")
+			_autotest_check(not audio._voice_queue.is_empty()
+				and audio._voice_players[0].bus == "Voice",
+				"voice bark queues syllables on the Voice bus")
+			audio.stop_voice()
 		1:
 			_teleport_bike(village["pickup_point"])
 			_interact()
