@@ -29,6 +29,7 @@ const LodScript := preload("res://scripts/lod.gd")
 const DisplayHandlingScript := preload("res://scripts/display_handling.gd")
 const SteamDeckScript := preload("res://scripts/steam_deck.gd")
 const SteamManagerScript := preload("res://scripts/steam_manager.gd")
+const AchievementsScript := preload("res://scripts/achievements.gd")
 
 enum GameState { TITLE, PLAYING, PAUSED, SUMMARY }
 
@@ -38,6 +39,7 @@ var day_cycle: Node
 var dialogue: Node
 var audio: Node
 var steam: Node
+var achievements: Node
 var bike: CharacterBody3D
 var village: Dictionary = {}
 var sun: DirectionalLight3D
@@ -124,7 +126,8 @@ func _ready() -> void:
 	dialogue = DialogueScript.new()
 	audio = AudioManagerScript.new()
 	steam = SteamManagerScript.new()
-	for node in [season_manager, delivery_manager, day_cycle, dialogue, audio, steam]:
+	achievements = AchievementsScript.new()
+	for node in [season_manager, delivery_manager, day_cycle, dialogue, audio, steam, achievements]:
 		add_child(node)
 	_setup_lighting()
 	var builder := VillageBuilderScript.new()
@@ -152,6 +155,9 @@ func _ready() -> void:
 	_apply_camera_settings()
 	_apply_accessibility()
 	_restore_window()
+	achievements.setup(steam)
+	achievements.unlocked.connect(func(_id: String, display: String) -> void:
+		_toast("Achievement unlocked: %s" % display))
 	season_manager.season_changed.connect(_on_season_changed)
 	delivery_manager.parcels_picked_up.connect(_on_parcels_picked_up)
 	delivery_manager.parcel_delivered.connect(_on_parcel_delivered)
@@ -276,6 +282,8 @@ func _input(event: InputEvent) -> void:
 					_photo_hint.text = "Filter: %s   Enter save photo   F2/Esc exit" % _photo_mode.cycle_filter()
 				KEY_ENTER, KEY_KP_ENTER:
 					var path: String = _photo_mode.capture(get_viewport())
+					if path != "":
+						achievements.unlock("PHOTOGRAPHER")
 					_photo_hint.text = "Saved %s   F2/Esc exit" % path if path != "" else "Could not save photo"
 				KEY_ESCAPE:
 					_exit_photo_mode()
@@ -562,17 +570,20 @@ func _on_parcels_picked_up(_count: int) -> void:
 func _on_parcel_delivered(home_id: String, _delivered: int, _total: int) -> void:
 	# One stamp per delivery for the journal album (#66).
 	_subtitle("[parcel delivered to %s]" % delivery_manager.home_name(home_id))
+	achievements.record_delivery(season_manager.current_season, day_cycle.time_of_day, delivery_manager.trust)
 	stamps.append({"home": delivery_manager.home_name(home_id),
 		"day": day_cycle.day, "season": season_manager.season_name()})
 	_refresh_markers()
 
 
 func _on_all_delivered() -> void:
+	achievements.record_round_complete(day_cycle.day)
 	_refresh_markers()
 
 
 func _on_trust_unlocked() -> void:
 	audio.play("gate")
+	achievements.unlock("GATE_OPEN")
 
 
 func _on_season_changed(_new_season: int) -> void:
@@ -584,6 +595,7 @@ func _on_season_changed(_new_season: int) -> void:
 func _on_bell() -> void:
 	audio.play("bell")
 	_subtitle("[bell rings]")
+	achievements.record_bell()
 	# Villagers look up when the bell rings nearby.
 	for person_id in village["npcs"].keys():
 		var npc: Dictionary = village["npcs"][person_id]
@@ -1758,6 +1770,8 @@ func _autotest_tick() -> void:
 	match _autotest_step:
 		0:
 			_autotest_check(state == GameState.TITLE, "game starts on the title screen")
+			_autotest_check(achievements.self_test().is_empty(),
+				"achievements: 18 defined, unlock + offline queue (#95)")
 			_autotest_check(steam.self_test().is_empty(),
 				"Steam wrapper no-ops safely without Steam (#93)")
 			_autotest_check(SteamDeckScript.self_test().is_empty(),
@@ -2285,6 +2299,7 @@ func _open_map() -> void:
 	_map_screen.colourblind_safe = bool(settings.get("accessibility", {}).get(
 		"colourblind_safe", false)) if typeof(settings.get("accessibility", {})) == TYPE_DICTIONARY else false
 	_map_open = true
+	_check_map_reader()
 	_show_panel(_map_panel, true)
 	_map_screen.queue_redraw()
 	bike.set("controls_enabled", false)
@@ -2348,6 +2363,7 @@ func _refresh_journal() -> void:
 
 func _open_journal() -> void:
 	_journal_open = true
+	_check_map_reader()
 	_refresh_journal()
 	_show_panel(_journal_panel, true)
 	bike.set("controls_enabled", false)
@@ -2565,3 +2581,12 @@ func _restore_window() -> void:
 	DisplayServer.window_set_current_screen(screen)
 	DisplayServer.window_set_size(window_size)
 	DisplayServer.window_set_position(clamped)
+
+
+var _opened_map_or_journal: Dictionary = {}
+
+
+func _check_map_reader() -> void:
+	_opened_map_or_journal["map" if _map_open else "journal"] = true
+	if _opened_map_or_journal.size() >= 2:
+		achievements.unlock("MAP_READER")
