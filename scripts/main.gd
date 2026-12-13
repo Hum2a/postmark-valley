@@ -100,6 +100,7 @@ func _ready() -> void:
 	delivery_manager.all_delivered.connect(_on_all_delivered)
 	delivery_manager.trust_unlocked.connect(_on_trust_unlocked)
 	bike.bell_rung.connect(_on_bell)
+	bike.bonked.connect(func(_strength: float) -> void: audio.play("thud"))
 	_apply_season()
 	_refresh_markers()
 	_autotest = "--autotest" in OS.get_cmdline_user_args() or "--autotest" in OS.get_cmdline_args()
@@ -1252,6 +1253,12 @@ func _autotest_tick() -> void:
 			season_manager.set_season(SeasonManagerScript.Season.SUMMER)
 			_autotest_check((village["flowers"][0] as Node3D).visible, "flowers return in summer")
 		11:
+			var head_on: Dictionary = bike.call("collision_response", 1.0, 12.0)
+			_autotest_check(float(head_on["bounce"]) > 0.5 and float(head_on["bounce"]) <= 2.2,
+				"head-on hit bounces back a little, capped (%.2f)" % float(head_on["bounce"]))
+			var glance: Dictionary = bike.call("collision_response", 0.1, 12.0)
+			_autotest_check(float(glance["kept_fraction"]) > 0.85,
+				"glancing hit keeps most speed")
 			_autotest_step = 12
 			_feel_state = 0
 			return
@@ -1323,6 +1330,8 @@ func _autotest_feel() -> void:
 				var p := bike.global_position
 				_autotest_check(p.z > -14.7 and p.y > -0.25,
 					"bike stops at the post office instead of passing through (pos %s)" % p)
+				_autotest_check(int(bike.get("bonk_count")) >= 1,
+					"riding into the post office bonks softly instead of dead-stopping")
 				Input.action_press("pedal_forward")
 				Input.action_press("steer_right")
 				_feel_frame = Engine.get_physics_frames()
