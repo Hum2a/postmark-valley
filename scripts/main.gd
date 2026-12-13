@@ -19,6 +19,7 @@ const AudioManagerScript := preload("res://scripts/audio_manager.gd")
 const UiTheme: Theme = preload("res://assets/ui/theme.tres")
 const QualityPresetsScript := preload("res://scripts/quality_presets.gd")
 const InputBindingsScript := preload("res://scripts/input_bindings.gd")
+const MenuFocusScript := preload("res://scripts/menu_focus.gd")
 
 enum GameState { TITLE, PLAYING, PAUSED, SUMMARY }
 
@@ -159,6 +160,9 @@ func _show_panel(panel: Control, show: bool, animate: bool = true) -> void:
 			old.kill()
 	if show:
 		panel.visible = true
+		# Controller navigation (#63): focus the first control, deferred so
+		# the panel is in the tree and laid out.
+		MenuFocusScript.wire_and_focus.call_deferred(panel)
 		if animate and not _autotest:
 			panel.modulate = Color(1, 1, 1, 0)
 			panel.scale = Vector2(0.985, 0.985)
@@ -201,6 +205,7 @@ func _setup_input() -> void:
 	# Defaults (keyboard + controller) live in input_bindings.gd; the
 	# player's saved rebindings are layered on in _ready (#62).
 	InputBindingsScript.apply_defaults()
+	MenuFocusScript.ensure_ui_actions()
 
 
 func _add_keys(action_name: String, keys: Array) -> void:
@@ -213,6 +218,16 @@ func _add_keys(action_name: String, keys: Array) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel") and _rebinding_action == "":
+		if _settings_panel and _settings_panel.visible:
+			_close_settings()
+			return
+		if _dialogue_open:
+			_close_dialogue()
+			return
+		if state == GameState.PAUSED:
+			_set_paused(false)
+			return
 	if _rebinding_action != "":
 		_capture_rebind(event)
 		return
@@ -1669,6 +1684,8 @@ func _autotest_tick() -> void:
 	match _autotest_step:
 		0:
 			_autotest_check(state == GameState.TITLE, "game starts on the title screen")
+			_autotest_check(MenuFocusScript.self_test(_title_panel).is_empty(),
+				"controller menu navigation: pad ui actions + focus chain (#63)")
 			_autotest_check(InputBindingsScript.self_test().is_empty(),
 				"control rebinding: rebind, save, restore, reset (#62)")
 			_autotest_check(_title_camera != null and _title_camera.current,
