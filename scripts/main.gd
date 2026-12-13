@@ -1372,11 +1372,42 @@ func _autotest_feel() -> void:
 				_autotest_check(bike.global_position.x < -36.0,
 					"bike can ride across Brook Bridge (pos %s)" % bike.global_position)
 				_release_ride_actions()
-				if not _autotest_failed:
-					print("AUTOTEST PASS — full game loop verified (%d checks, %.0f fps in this run)" % [
-						_autotest_count, Engine.get_frames_per_second()])
-					get_tree().quit(0)
 				_feel_state = 11
+				if not _autotest_failed:
+					_autotest_bike_regressions()
+
+
+func _autotest_bike_regressions() -> void:
+	var regression := preload("res://tools/bike_regression.gd").new()
+	var results: Array[Dictionary] = await regression.run(self)
+	var checks := ["acceleration/braking", "turn circle", "hill climb"]
+	for index in results.size():
+		if results[index].has("error"):
+			_autotest_check(false, "bike regression %s: %s" % [checks[index], results[index]["error"]])
+	if _autotest_failed:
+		return
+	var straight := results[0]
+	var turn := results[1]
+	var hill := results[2]
+	# Godot 4.7.2/60 Hz baseline: 1.583 s, 5.625 m brake, 5.013 m turn,
+	# 4.633 m grounded rise / 39.508 m forward. These bounds leave room for
+	# physics differences, but pin meaningful changes instead of merely checking motion.
+	_autotest_check(straight["acceleration_s"] >= 1.35 and straight["acceleration_s"] <= 1.85,
+		"bike regression: 0 to 12.6 m/s in %.3f s (expected 1.35–1.85 s)" % straight["acceleration_s"])
+	_autotest_check(straight["brake_distance"] >= 4.5 and straight["brake_distance"] <= 6.7,
+		"bike regression: brakes in %.3f m from %.3f m/s (%.3f s; expected 4.5–6.7 m)" % [
+			straight["brake_distance"], straight["brake_start_speed"], straight["brake_time"]])
+	_autotest_check(turn["turn_radius"] >= 4.3 and turn["turn_radius"] <= 5.8 and turn["turn_closure"] <= 0.55,
+		"bike regression: right turn radius %.3f m, closure %.3f m (expected radius 4.3–5.8 m and closure <= 0.55 m)" % [
+			turn["turn_radius"], turn["turn_closure"]])
+	_autotest_check(hill["hill_rise"] >= 3.9 and hill["hill_rise"] <= 5.2
+		and hill["hill_progress"] >= 27.0 and hill["hill_progress"] <= 48.0 and hill["hill_low"] >= -0.25,
+		"bike regression: hill rises %.3f m, progress %.3f m, lowest Y %.3f m (expected rise 3.9–5.2 m, 27–48 m forward, Y >= -0.25 m)" % [
+			hill["hill_rise"], hill["hill_progress"], hill["hill_low"]])
+	if not _autotest_failed:
+		print("AUTOTEST PASS — full game loop verified (%d checks, %.0f fps in this run)" % [
+			_autotest_count, Engine.get_frames_per_second()])
+		get_tree().quit(0)
 
 
 func _phys_elapsed(start_frame: int) -> float:
