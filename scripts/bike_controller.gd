@@ -54,6 +54,10 @@ signal bell_rung
 ## How quickly the camera catches back up after a turn.
 ## Lower trails more. Higher is glued to the bike and feels twitchy.
 @export var camera_follow_sharpness: float = 5.0
+## Player camera options (#70), set from Settings.
+var camera_sensitivity: float = 1.0
+var camera_invert_look: bool = false
+var camera_distance_factor: float = 1.0
 ## How far the bike sticks to the ground over a lip or the hill crest.
 ## Stops the camera (and the rider) from bouncing off a gentle slope.
 @export var floor_snap: float = 0.5
@@ -589,9 +593,9 @@ func _update_camera(delta: float) -> void:
 	var yaw_delta := wrapf(rotation.y - _prev_yaw, -PI, PI)
 	_prev_yaw = rotation.y
 	_cam_rig.rotation.y = wrapf(_cam_rig.rotation.y - yaw_delta, -PI, PI)
-	var follow := 1.0 - exp(-camera_follow_sharpness * clampf(delta, 0.0, 0.05))
+	var follow := 1.0 - exp(-camera_follow_sharpness * camera_sensitivity * clampf(delta, 0.0, 0.05))
 	var steer := Input.get_axis("steer_left", "steer_right") if controls_enabled else 0.0
-	var look_ahead := -steer * deg_to_rad(4.5) * clampf(absf(speed) / max_speed, 0.0, 1.0)
+	var look_ahead := (-1.0 if camera_invert_look else 1.0) * -steer * deg_to_rad(4.5) * clampf(absf(speed) / max_speed, 0.0, 1.0)
 	_cam_rig.rotation.y = lerp_angle(_cam_rig.rotation.y, look_ahead, follow)
 	_apply_camera_pose(follow, delta)
 
@@ -600,7 +604,7 @@ func _apply_camera_pose(blend: float, delta: float = 1.0 / 60.0) -> void:
 	var t := clampf(absf(speed) / maxf(max_speed, 0.1), 0.0, 1.0)
 	# Smoothstep: FOV and pullback ease in, they don't pop at the first pedal.
 	var speed_feel := t * t * (3.0 - 2.0 * t)
-	var dist := lerpf(camera_distance, camera_distance_at_speed, speed_feel)
+	var dist := lerpf(camera_distance, camera_distance_at_speed, speed_feel) * camera_distance_factor
 	var height := lerpf(camera_height, camera_height_at_speed, speed_feel)
 	var target := Vector3(0.0, height, dist)
 	# Camera collision: pull in rather than clipping through a cottage wall.

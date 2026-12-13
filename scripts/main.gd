@@ -127,6 +127,7 @@ func _ready() -> void:
 	_setup_ui()
 	_apply_graphics_settings()
 	_hud_hidden = bool(settings.get("hud_hidden", false))
+	_apply_camera_settings()
 	season_manager.season_changed.connect(_on_season_changed)
 	delivery_manager.parcels_picked_up.connect(_on_parcels_picked_up)
 	delivery_manager.parcel_delivered.connect(_on_parcel_delivered)
@@ -1230,6 +1231,7 @@ func _build_settings() -> void:
 	scroll.add_child(_settings_box)
 	_build_graphics_rows(_settings_box)
 	_build_audio_rows(_settings_box)
+	_build_camera_rows(_settings_box)
 	_make_button(box, "Back", func() -> void: _close_settings())
 
 
@@ -1375,6 +1377,55 @@ func _sync_bus_sliders() -> void:
 			audio.get_bus_volume(bus_name))
 	if _mute_check:
 		_mute_check.set_pressed_no_signal(audio.muted)
+
+
+func _camera() -> Dictionary:
+	return settings.get("camera", {})
+
+
+func _set_camera(key: String, value: Variant) -> void:
+	var camera := _camera().duplicate()
+	camera[key] = value
+	settings["camera"] = camera
+	_save_settings()
+	_apply_camera_settings()
+
+
+func _apply_camera_settings() -> void:
+	if bike == null:
+		return
+	bike.set("camera_sensitivity", clampf(float(_camera().get("sensitivity", 1.0)), 0.4, 2.0))
+	bike.set("camera_invert_look", bool(_camera().get("invert", false)))
+	bike.set("camera_distance_factor", clampf(float(_camera().get("distance", 1.0)), 0.7, 1.4))
+
+
+func _camera_slider(box: VBoxContainer, label_text: String, key: String,
+		min_value: float, max_value: float, default_value: float) -> HSlider:
+	var row := HBoxContainer.new()
+	box.add_child(row)
+	var label := _make_label(row, label_text, 18, Color(0.32, 0.27, 0.22))
+	label.custom_minimum_size = Vector2(170, 0)
+	var slider := HSlider.new()
+	slider.min_value = min_value
+	slider.max_value = max_value
+	slider.step = 0.05
+	slider.custom_minimum_size = Vector2(190, 36)
+	slider.set_value_no_signal(float(_camera().get(key, default_value)))
+	slider.value_changed.connect(func(value: float) -> void: _set_camera(key, value))
+	row.add_child(slider)
+	return slider
+
+
+func _build_camera_rows(box: VBoxContainer) -> void:
+	var heading := _make_label(box, "Camera", 22, Color(0.45, 0.16, 0.14))
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_camera_slider(box, "Sensitivity", "sensitivity", 0.4, 2.0, 1.0)
+	_camera_slider(box, "Distance", "distance", 0.7, 1.4, 1.0)
+	var invert := CheckBox.new()
+	invert.text = "Invert look-ahead"
+	invert.set_pressed_no_signal(bool(_camera().get("invert", false)))
+	invert.toggled.connect(func(on: bool) -> void: _set_camera("invert", on))
+	box.add_child(invert)
 
 
 func _open_settings(return_to: Control) -> void:
@@ -1728,6 +1779,10 @@ func _autotest_tick() -> void:
 				"E skips typewriter to full line")
 			_interact()
 			_autotest_check(not _dialogue_open, "E again closes dialogue")
+			_set_camera("distance", 1.3)
+			_autotest_check(absf(float(bike.get("camera_distance_factor")) - 1.3) < 0.01,
+				"camera distance option applies to bike camera")
+			_set_camera("distance", 1.0)
 		1:
 			_teleport_bike(village["pickup_point"])
 			_interact()
