@@ -105,6 +105,7 @@ func _ready() -> void:
 	bike.bell_rung.connect(_on_bell)
 	bike.bonked.connect(func(strength: float) -> void: rumble(0.25 + 0.45 * strength, 0.18))
 	_load_rumble_setting()
+	bike.freewheel_tick.connect(func() -> void: audio.play("tick"))
 	_apply_season()
 	_refresh_markers()
 	_autotest = "--autotest" in OS.get_cmdline_user_args() or "--autotest" in OS.get_cmdline_args()
@@ -712,6 +713,7 @@ func _process(delta: float) -> void:
 	_elapsed += delta
 	_update_sky_and_lamps(delta)
 	_update_bike_speed_multiplier()
+	audio.call("set_wind", float(bike.get("wind_amount")))
 	_animate_world(delta)
 	_update_hud()
 	if _toast_timer > 0.0:
@@ -1352,6 +1354,35 @@ func _autotest_tick() -> void:
 				"rumble off switch prevents vibration")
 			set_rumble_enabled(true)
 			_autotest_check(rumble_enabled, "rumble can be turned back on")
+			_autotest_check(float(bike.call("shape_analogue", 0.1)) == 0.0,
+				"stick deadzone ignores drift")
+			var half := float(bike.call("shape_analogue", 0.575))
+			_autotest_check(half > 0.3 and half < 0.65,
+				"half stick tilt steers gently (%.2f)" % half)
+			_autotest_check(absf(float(bike.call("shape_analogue", 1.0)) - 1.0) < 0.01,
+				"full stick tilt gives full lock")
+			_autotest_check(float(bike.call("shape_analogue", -1.0)) < -0.99,
+				"analogue shaping is symmetric")
+			bike.set("_downhill_factor", 0.0)
+			_autotest_check(absf(float(bike.call("downhill_cap")) - bike.max_speed) < 0.01,
+				"flat cap is normal top speed")
+			bike.set("_downhill_factor", 1.0)
+			_autotest_check(float(bike.call("downhill_cap")) > bike.max_speed + 3.0,
+				"downhill cap exceeds top speed by a capped bonus")
+			bike.set("_downhill_factor", 0.0)
+			_autotest_check(audio._streams.has("tick"), "freewheel tick sound exists")
+			bike.set("speed", 0.0)
+			_autotest_check(float(bike.call("speed_wind_amount")) == 0.0,
+				"no wind effect at village speed")
+			bike.set("speed", float(bike.get("max_speed")))
+			_autotest_check(float(bike.call("speed_wind_amount")) > 0.95,
+				"wind effect full at top speed")
+			bike.set("speed", 0.0)
+			_autotest_check(audio._streams.has("wind"), "synthesised wind loop exists")
+			audio.call("set_wind", 0.5)
+			_autotest_check(absf(float(audio.get("wind_amount")) - 0.5) < 0.01,
+				"wind volume follows the speed amount")
+			audio.call("set_wind", 0.0)
 			_autotest_check(float(village["hill_radius"]) > 15.0,
 				"icy hill zone covers the ramp corners (radius %.1f)" % float(village["hill_radius"]))
 			_autotest_check(bike.find_children("TyreMark", "", true, false).size() == 2,
