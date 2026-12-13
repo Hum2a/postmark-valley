@@ -1,11 +1,158 @@
 [
-  {"id": "paint_postbox_red", "kind": "paint", "name": "Postbox Red paint", "colour": [0.78, 0.22, 0.2], "unlock": {}},
-  {"id": "paint_meadow", "kind": "paint", "name": "Meadow Green paint", "colour": [0.3, 0.62, 0.35], "unlock": {"home_id": "rose_cottage", "level": 2}},
-  {"id": "paint_pond", "kind": "paint", "name": "Mill Pond Blue paint", "colour": [0.25, 0.5, 0.8], "unlock": {"home_id": "pond_cottage", "level": 2}},
-  {"id": "paint_sunset", "kind": "paint", "name": "Hilltop Sunset paint", "colour": [0.9, 0.5, 0.2], "unlock": {"home_id": "hilltop_cottage", "level": 3}},
-  {"id": "bell_brass", "kind": "bell", "name": "Brass bell", "colour": [0.92, 0.76, 0.3], "unlock": {}},
-  {"id": "bell_silver", "kind": "bell", "name": "Brook Silver bell", "colour": [0.85, 0.88, 0.92], "unlock": {"home_id": "brook_cottage", "level": 2}},
-  {"id": "bell_rose", "kind": "bell", "name": "Rose bell", "colour": [0.88, 0.4, 0.5], "unlock": {"home_id": "rose_cottage", "level": 3}},
-  {"id": "basket_wicker", "kind": "basket", "name": "Wicker basket", "colour": [0.5, 0.38, 0.24], "unlock": {}},
-  {"id": "basket_orchard", "kind": "basket", "name": "Orchard basket", "colour": [0.45, 0.55, 0.32], "unlock": {"home_id": "orchard_cottage", "level": 2}}
+  {
+    "id": "paint_postbox_red",
+    "kind": "paint",
+    "name": "Postbox Red paint",
+    "colour": [
+      0.78,
+      0.22,
+      0.2
+    ],
+    "unlock": {}
+  },
+  {
+    "id": "paint_meadow",
+    "kind": "paint",
+    "name": "Meadow Green paint",
+    "colour": [
+      0.3,
+      0.62,
+      0.35
+    ],
+    "unlock": {
+      "home_id": "rose_cottage",
+      "level": 2
+    }
+  },
+  {
+    "id": "paint_pond",
+    "kind": "paint",
+    "name": "Mill Pond Blue paint",
+    "colour": [
+      0.25,
+      0.5,
+      0.8
+    ],
+    "unlock": {
+      "home_id": "pond_cottage",
+      "level": 2
+    }
+  },
+  {
+    "id": "paint_sunset",
+    "kind": "paint",
+    "name": "Hilltop Sunset paint",
+    "colour": [
+      0.9,
+      0.5,
+      0.2
+    ],
+    "unlock": {
+      "home_id": "hilltop_cottage",
+      "level": 3
+    }
+  },
+  {
+    "id": "bell_brass",
+    "kind": "bell",
+    "name": "Brass bell",
+    "colour": [
+      0.92,
+      0.76,
+      0.3
+    ],
+    "unlock": {}
+  },
+  {
+    "id": "bell_silver",
+    "kind": "bell",
+    "name": "Brook Silver bell",
+    "colour": [
+      0.85,
+      0.88,
+      0.92
+    ],
+    "unlock": {
+      "home_id": "brook_cottage",
+      "level": 2
+    }
+  },
+  {
+    "id": "bell_rose",
+    "kind": "bell",
+    "name": "Rose bell",
+    "colour": [
+      0.88,
+      0.4,
+      0.5
+    ],
+    "unlock": {
+      "home_id": "rose_cottage",
+      "level": 3
+    }
+  },
+  {
+    "id": "basket_wicker",
+    "kind": "basket",
+    "name": "Wicker basket",
+    "colour": [
+      0.5,
+      0.38,
+      0.24
+    ],
+    "unlock": {}
+  },
+  {
+    "id": "basket_orchard",
+    "kind": "basket",
+    "name": "Orchard basket",
+    "colour": [
+      0.45,
+      0.55,
+      0.32
+    ],
+    "unlock": {
+      "home_id": "orchard_cottage",
+      "level": 2
+    }
+  },
+  {
+    "id": "outfit_postman",
+    "kind": "outfit",
+    "name": "Postman navy outfit",
+    "colour": [
+      0.2,
+      0.3,
+      0.55
+    ],
+    "unlock": {}
+  },
+  {
+    "id": "outfit_meadow",
+    "kind": "outfit",
+    "name": "Meadow outfit",
+    "colour": [
+      0.35,
+      0.6,
+      0.35
+    ],
+    "unlock": {
+      "home_id": "willow_cottage",
+      "level": 2
+    }
+  },
+  {
+    "id": "outfit_sunset",
+    "kind": "outfit",
+    "name": "Sunset outfit",
+    "colour": [
+      0.85,
+      0.45,
+      0.25
+    ],
+    "unlock": {
+      "home_id": "lantern_house",
+      "level": 2
+    }
+  }
 ]

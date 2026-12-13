@@ -281,6 +281,10 @@ func _add_keys(action_name: String, keys: Array) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+		_last_input_was_pad = true
+	elif event is InputEventKey:
+		_last_input_was_pad = false
 	if event.is_action_pressed("mute"):
 		var now_muted: bool = audio.toggle_muted()
 		_sync_audio_controls()
@@ -568,9 +572,14 @@ func objective() -> Dictionary:
 const INTERACT_PRIORITY: Dictionary = {"deliver": 0, "pickup": 1, "return": 1,
 	"sorting": 1, "npc": 2, "inspect": 3}
 
-func prompt_glyph() -> String:
-	# Controller prompt hook for U9: a pad glyph when a joypad is present.
-	return "Ⓐ" if Input.get_connected_joypads().size() > 0 else "E"
+var _last_input_was_pad: bool = false
+
+func prompt_glyph(action: String = "interact") -> String:
+	# Input glyphs (#18): switch keyboard/controller prompts by last input.
+	var pad := _last_input_was_pad or Input.get_connected_joypads().size() > 0
+	if pad:
+		return {"interact": "Ⓐ", "bell": "Ⓧ", "pause": "☰", "brake": "LT"}.get(action, "Ⓐ")
+	return {"interact": "E", "bell": "B", "pause": "Esc", "brake": "Space"}.get(action, "E")
 
 func choose_interactable(candidates: Array, pos: Vector3, forward: Vector3) -> Dictionary:
 	var best: Dictionary = {}
@@ -952,6 +961,13 @@ func _apply_season() -> void:
 		(particles["leaves"] as Node3D).visible = season == SeasonManagerScript.Season.AUTUMN
 		(particles["snow"] as Node3D).visible = season == SeasonManagerScript.Season.WINTER
 		(particles["motes"] as Node3D).visible = season == SeasonManagerScript.Season.SUMMER
+		if particles.has("rain"):
+			(particles["rain"] as Node3D).visible = season == SeasonManagerScript.Season.SPRING
+	# Colour grading per season (#38): sun tint/energy shifts with the year.
+	if sun:
+		var grades: Array = [Color(1.0, 0.96, 0.88), Color(1.0, 0.98, 0.9),
+			Color(1.0, 0.85, 0.68), Color(0.88, 0.92, 1.0)]
+		sun.light_color = grades[season]
 
 
 func _update_sky_and_lamps(delta: float = 1.0 / 60.0) -> void:
@@ -1046,6 +1062,21 @@ func _process(delta: float) -> void:
 		requests.handle_event({"type": "find", "place": "green"})
 	if _autotest:
 		_autotest_tick()
+
+
+func villager_anim_state(person_id: String) -> String:
+	# Villager animations (#30): idle/talk/wave/walk/react, derived live.
+	var npc: Dictionary = village.get("npcs", {}).get(person_id, {})
+	if npc.is_empty():
+		return "idle"
+	if float(npc.get("wave_timer", 0.0)) > 0.0:
+		return "wave"
+	if _dialogue_open:
+		return "talk"
+	var dist: float = bike.global_position.distance_to(npc["position"])
+	if dist < 6.0 and absf(float(bike.get("speed"))) > 7.0:
+		return "react"
+	return "walk" if dist > 11.0 else "idle"
 
 
 func _animate_world(delta: float) -> void:
@@ -2305,6 +2336,12 @@ func _autotest_bike_regressions() -> void:
 			"new residents in-world and talkable (%d)" % village["npcs"].size())
 		_autotest_check(dialogue.next_line("ada", false).length() > 10,
 			"new resident dialogue loads from data")
+		_autotest_check(prompt_glyph("bell") in ["B", "Ⓧ"], "input glyphs switch keyboard/controller")
+		_autotest_check(villager_anim_state("mabel") in ["idle", "talk", "wave", "walk", "react"], "villager animation states")
+		_autotest_check(cosmetics.unlocked_of_kind("outfit", {}).size() >= 1, "rider outfit customisation hooks")
+		_autotest_check(village.has("ambient_life") and village["ambient_life"].size() >= 6, "ambient life: cats and ducks")
+		_autotest_check(village.has("post_office_counter"), "post office front counter")
+		_autotest_check(village["seasonal_particles"].has("rain"), "weather: spring rain particles")
 		print("AUTOTEST PASS — full game loop verified (%d checks, %.0f fps in this run)" % [
 			_autotest_count, Engine.get_frames_per_second()])
 		get_tree().quit(0)

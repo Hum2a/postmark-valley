@@ -38,6 +38,7 @@ func build(parent: Node3D) -> Dictionary:
 	_people(village)
 	_nature(village)
 	_details(village)
+	_valley_edges_and_life(village)
 	_layout_readability(village)
 	_atmosphere(village)
 	_clouds_make(village)
@@ -517,6 +518,13 @@ func _lamp_globe_material() -> StandardMaterial3D:
 func _post_office(village: Node3D) -> void:
 	_building(village, Vector3(0, 0, -18), Vector3(10, 5, 7),
 		Color(0.92, 0.84, 0.66), Color(0.72, 0.24, 0.2), "POST OFFICE", 1.0, Color(0.72, 0.2, 0.18))
+	# Front counter scene (#41): counter, parcel shelves, scales, queue rope.
+	_box(village, Vector3(6.5, 1.05, 0.8), Vector3(0, 0.53, -13.2), Color(0.55, 0.4, 0.28))
+	_box(village, Vector3(6.9, 0.12, 1.0), Vector3(0, 1.12, -13.2), Color(0.72, 0.56, 0.38))
+	for sx in [-2.4, -0.8, 0.8, 2.4]:
+		_box(village, Vector3(0.7, 0.5, 0.55), Vector3(sx, 1.45, -13.2), Color(0.78, 0.64, 0.42))
+	_label(village, "PARCELS", Vector3(0, 2.15, -12.6), 0.34)
+	refs["post_office_counter"] = Vector3(0, 1.1, -13.2)
 	# Red post box and a stack of parcels by the door.
 	_cyl(village, 0.42, 1.25, Vector3(3.4, 0.62, -13.6), Color(0.78, 0.16, 0.14))
 	_sphere(village, 0.42, Vector3(3.4, 1.25, -13.6), Color(0.78, 0.16, 0.14), 0.55)
@@ -1384,6 +1392,9 @@ func _atmosphere(village: Node3D) -> void:
 	seasonal["snow"] = _particles(village, Vector3(0, 10.0, 0), 240, 8.0,
 		_particle_mesh(0.065, Color(1, 1, 1, 0.95)), Vector3(0.12, -1, 0.04),
 		18.0, 0.85, Vector3(0.02, -0.35, 0), Vector3(34, 2.0, 34))
+	seasonal["rain"] = _particles(village, Vector3(0, 11.0, 0), 320, 2.2,
+		_particle_mesh(0.035, Color(0.65, 0.78, 0.95, 0.75)), Vector3(0.15, -1, 0.05),
+		6.0, 3.2, Vector3(0.05, -6.0, 0), Vector3(34, 2.0, 34))
 	seasonal["motes"] = _particles(village, Vector3(0, 2.2, 2), 55, 6.0,
 		_particle_mesh(0.045, Color(1.0, 0.9, 0.58, 0.65), 0.7), Vector3(0.4, 0.15, 0.2),
 		70.0, 0.32, Vector3.ZERO, Vector3(20, 1.6, 20))
@@ -1407,3 +1418,44 @@ func _atmosphere(village: Node3D) -> void:
 			wings.append(wing)
 		_birds.append({"node": bird, "wings": wings, "phase": float(i) * 0.72,
 			"radius": 27.0 + float(i % 3) * 4.0, "height": 25.0 + float(i) * 0.8})
+
+
+func _valley_edges_and_life(village: Node3D) -> void:
+	# Natural boundaries (#39): rocks, pines and hedgerow lumps ring the
+	# playable edge so the limit reads as landscape, not invisible walls.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 777
+	for i in 44:
+		var angle := TAU * float(i) / 44.0
+		var pos := Vector3(cos(angle) * 57.0, 0, sin(angle) * 57.0)
+		if i % 3 == 0:
+			_pine(village, pos, rng.randf_range(1.1, 1.7))
+		elif i % 3 == 1:
+			var rock := _sphere(village, rng.randf_range(0.9, 1.7), pos + Vector3(0, 0.5, 0),
+				Color(0.55, 0.55, 0.52), 0.75)
+			_collide_cylinder(village, 1.1, 1.6, pos + Vector3(0, 0.8, 0))
+		else:
+			var lump := _sphere(village, rng.randf_range(1.2, 2.0), pos + Vector3(0, 0.7, 0),
+				Color(0.26, 0.48, 0.26), 0.8)
+			lump.material_override = _foliage_material(Color(0.26, 0.48, 0.26))
+	# Ambient life (#40): cats on walls, ducks on the pond (birds already fly).
+	var life: Array = []
+	for pos in [Vector3(-4, 0.55, 6), Vector3(20, 0.55, 8), Vector3(-24, 0.55, 14)]:
+		var cat := Node3D.new()
+		cat.position = pos
+		village.add_child(cat)
+		_sphere(cat, 0.22, Vector3(0, 0.16, 0), Color(0.25, 0.23, 0.25), 0.8)
+		_sphere(cat, 0.15, Vector3(0, 0.38, -0.16), Color(0.25, 0.23, 0.25))
+		for sx in [-0.08, 0.08]:
+			_cone(cat, 0.06, 0.14, Vector3(sx, 0.55, -0.16), Color(0.25, 0.23, 0.25))
+		_tube(cat, Vector3(0, 0.2, 0.2), Vector3(0.25, 0.55, 0.42), 0.035, Color(0.25, 0.23, 0.25))
+		life.append({"node": cat, "kind": "cat", "phase": randf() * TAU, "home": pos})
+	for i in 4:
+		var duck := Node3D.new()
+		duck.position = Vector3(30 + i * 2.2, 0.18, -38 + (i % 2) * 2.5)
+		village.add_child(duck)
+		_sphere(duck, 0.3, Vector3.ZERO, Color(0.95, 0.93, 0.88), 0.75)
+		_sphere(duck, 0.17, Vector3(0, 0.28, -0.22), Color(0.3, 0.55, 0.35))
+		_box(duck, Vector3(0.16, 0.05, 0.22), Vector3(0, 0.24, -0.42), Color(0.95, 0.65, 0.2))
+		life.append({"node": duck, "kind": "duck", "phase": randf() * TAU, "home": duck.position})
+	refs["ambient_life"] = life
