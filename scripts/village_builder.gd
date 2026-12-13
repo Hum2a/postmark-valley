@@ -679,8 +679,18 @@ func _hill(village: Node3D) -> void:
 	_flutter.append(flag)
 	_label(village, "Summit — best view in the valley", Vector3(-18, top_y + 2.4, -44), 0.42)
 	_tree(village, Vector3(-24.5, top_y, -50), 1.15, Color(0.3, 0.55, 0.32))
-	refs["hill_centre"] = Vector3(-18, 0, -30)
-	refs["hill_radius"] = 14.0
+	var hill_centre := Vector3(-18.0, 0.0, -30.0)
+	refs["hill_centre"] = hill_centre
+	# Winter slows you anywhere on the slope, including the high corners
+	# (e89277c). A fixed 14 m circle missed those corners (~15 m out), so
+	# measure the furthest ramp corner and cover it.
+	var furthest := 0.0
+	for sx in [-1.0, 1.0]:
+		for sy in [-1.0, 1.0]:
+			for sz in [-1.0, 1.0]:
+				var local := Vector3(sx * ramp_size.x, sy * ramp_size.y, sz * ramp_size.z) * 0.5
+				furthest = maxf(furthest, ramp.to_global(local).distance_to(hill_centre))
+	refs["hill_radius"] = furthest + 1.0
 
 
 func _water_material() -> ShaderMaterial:

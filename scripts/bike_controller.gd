@@ -8,6 +8,7 @@ extends CharacterBody3D
 class_name BikeController
 
 signal bell_rung
+signal freewheel_tick
 
 ## Top speed in metres per second. 14 is about 50 km/h — brisk, not a car.
 @export var max_speed: float = 14.0
@@ -34,6 +35,9 @@ signal bell_rung
 ## Extra push downhill and drag uphill, so slopes have a feel without a car sim.
 ## The number is gentle: you can still pedal up the hill.
 @export var slope_pull: float = 18.0
+## Extra speed gravity may give you downhill, above max_speed (MUD-155).
+## Capped, so the hill is a treat, not a launch ramp.
+@export var downhill_bonus: float = 3.5
 ## Speed lost when you bonk a wall, so you don't keep a full head of steam
 ## stored up while pressed against a cottage.
 @export var wall_scrub: float = 22.0
@@ -96,6 +100,13 @@ var camera_invert_y: bool = false
 var _cam_orbit_yaw: float = 0.0
 var _cam_orbit_pitch: float = 0.0  # radians, clamped; camera stays above ground
 var _cam_idle: float = 99.0
+var _downhill_factor: float = 0.0  # 0 flat/uphill, 1 steep downhill
+var _tick_timer: float = 0.0
+# Speed sensation (MUD-154). reduce_motion is the hook for the U15 setting.
+var reduce_motion: bool = false
+var _wind_streaks: CanvasLayer
+var _streak_lines: Array[ColorRect] = []
+var wind_amount: float = 0.0  # 0 below 70% top speed, 1 flat-out
 
 const WHEEL_RADIUS: float = 0.35
 
@@ -115,6 +126,7 @@ func _ready() -> void:
 	_build_visual()
 	_build_camera()
 	snap_camera_behind()
+	_build_wind_streaks()
 
 
 func _build_collision() -> void:
@@ -356,6 +368,11 @@ func _add_wheel(pos: Vector3, parent: Node3D) -> void:
 	wheel.rotation.y = PI / 2.0
 	wheel.material_override = _mat(Color(0.14, 0.14, 0.16))
 	hub.add_child(wheel)
+	# Pale mark on the tyre (from e89277c): a plain dark wheel looks the
+	# same spun around its axle, so this is what makes the spin readable.
+	var mark := _add_box(hub, Vector3(0.1, 0.12, 0.16), Vector3(0, WHEEL_RADIUS - 0.02, 0),
+		Color(0.85, 0.85, 0.82))
+	mark.name = "TyreMark"
 	for i in 6:
 		var spoke := _add_box(hub, Vector3(0.022, WHEEL_RADIUS * 1.82, 0.022), Vector3.ZERO,
 			Color(0.8, 0.82, 0.86))
@@ -463,20 +480,29 @@ func _physics_process(delta: float) -> void:
 
 	_apply_slope(delta)
 
-	var top: float = max_speed * speed_multiplier
-	speed = clampf(speed, -reverse_speed, top)
+	var top: float = downhill_cap()
+	if speed > top:
+		# Ease back to the cap when the hill ends; never a hard clamp pop.
+		speed = move_toward(speed, top, 2.5 * delta)
+	speed = clampf(speed, -reverse_speed, max_speed * speed_multiplier + downhill_bonus)
+	# Freewheel tick while coasting downhill fast, faster as you roll.
+	_tick_timer -= delta
+	if _downhill_factor > 0.25 and pedal <= 0.0 and speed > 6.0 and _tick_timer <= 0.0:
+		_tick_timer = clampf(3.2 / speed, 0.12, 0.5)
+		freewheel_tick.emit()
 
 	# No steering while you're stopped on open ground, otherwise the bike pivots
 	# like a turret. Once you're rolling, even slowly, the wheel bites.
 	# Pressed into a wall is the exception. Bonking a cottage scrubs speed to
 	# zero, and with no steering at zero you can never peel off the door.
 	var steer_scale := 0.0
-	var jammed := is_on_wall() and absf(steer) > 0.1
+	# Crawl only while actually pedalling off the wall (e89277c): A/D alone
+	# must not drive the bike, and Space must still be able to stop it.
+	var jammed := is_on_wall() and absf(steer) > 0.1 and absf(pedal) > 0.0 and not braking
 	if jammed:
 		steer_scale = maxf(low_speed_turn, clampf(absf(speed) / turn_full_lock_speed, 0.0, 1.0))
 		if absf(speed) < 2.2:
-			var crawl_sign := -1.0 if (pedal < 0.0 or speed < -0.2) else 1.0
-			speed = 2.2 * crawl_sign
+			speed = 2.2 if pedal > 0.0 else -2.2
 	elif absf(speed) > 0.35:
 		steer_scale = clampf(absf(speed) / turn_full_lock_speed, low_speed_turn, 1.0)
 	var steer_amount: float = steer * deg_to_rad(turn_rate_degrees) * steer_scale * delta
@@ -571,6 +597,7 @@ func _apply_slope(delta: float) -> void:
 		return
 	var tilt := Vector3(get_floor_normal().x, 0.0, get_floor_normal().z)
 	if tilt.length() < 0.03:
+		_downhill_factor = move_toward(_downhill_factor, 0.0, delta * 1.5)
 		return
 	# The floor normal leans towards the downhill side.
 	var forward := -global_transform.basis.z
@@ -578,7 +605,10 @@ func _apply_slope(delta: float) -> void:
 	if forward.length() < 0.001:
 		return
 	var going_down: float = forward.normalized().dot(tilt.normalized())
-	speed += going_down * slope_pull * tilt.length() * delta
+	_downhill_factor = clampf(going_down, 0.0, 1.0) * clampf(tilt.length() / 0.2, 0.0, 1.0)
+	# Uphill drag is gentler than downhill push: effortful, never a stall.
+	var pull := slope_pull if going_down > 0.0 else slope_pull * 0.5
+	speed += going_down * pull * tilt.length() * delta
 
 
 func _scrub_speed_on_wall(delta: float) -> void:
@@ -629,6 +659,11 @@ func _apply_camera_pose(blend: float, delta: float = 1.0 / 60.0) -> void:
 	# under the ground (target.y floor) or over the top.
 	target.y = maxf(0.65, height + sin(_cam_orbit_pitch) * dist)
 	target.z = dist * cos(_cam_orbit_pitch)
+	if wind_amount > 0.0 and not reduce_motion:
+		# Tiny high-frequency wobble, only flat-out. Cosy, not an earthquake.
+		var tsec := float(Engine.get_physics_frames()) / 60.0
+		target.x += sin(tsec * 31.0) * 0.02 * wind_amount
+		target.y += cos(tsec * 37.0) * 0.015 * wind_amount
 	# Camera collision: pull in rather than clipping through a cottage wall.
 	if is_inside_tree() and _cam_rig:
 		var desired: Vector3 = _cam_rig.to_global(target)
@@ -696,3 +731,41 @@ func _input(event: InputEvent) -> void:
 	if controls_enabled and event is InputEventMouseMotion \
 			and (event as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_RIGHT:
 		apply_camera_look((event as InputEventMouseMotion).relative)
+func downhill_cap() -> float:
+	# Normal top speed on the flat; gravity may add up to downhill_bonus.
+	return max_speed * speed_multiplier + downhill_bonus * _downhill_factor
+# --- speed sensation: wind streaks -------------------------------------------
+func speed_wind_amount() -> float:
+	# 0 until ~70% of top speed, then ramps to 1 flat-out.
+	var ratio := clampf(absf(speed) / maxf(max_speed, 0.1), 0.0, 1.0)
+	return clampf((ratio - 0.7) / 0.3, 0.0, 1.0)
+func _build_wind_streaks() -> void:
+	_wind_streaks = CanvasLayer.new()
+	_wind_streaks.name = "WindStreaks"
+	_wind_streaks.layer = 5
+	add_child(_wind_streaks)
+	# Faint streaks hugging the left/right screen edges, streaming past.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 777
+	for i in 14:
+		var line := ColorRect.new()
+		line.color = Color(1, 1, 1, 0)
+		line.size = Vector2(rng.randf_range(50.0, 130.0), 2.0)
+		line.set_meta("side", -1.0 if i % 2 == 0 else 1.0)
+		line.set_meta("y_frac", rng.randf())
+		line.set_meta("phase", rng.randf())
+		_wind_streaks.add_child(line)
+		_streak_lines.append(line)
+func _process(delta: float) -> void:
+	wind_amount = speed_wind_amount()
+	if reduce_motion:
+		wind_amount = 0.0
+	var view := get_viewport().get_visible_rect().size
+	var tsec := float(Time.get_ticks_msec()) / 1000.0
+	for line in _streak_lines:
+		var side := float(line.get_meta("side"))
+		var cycle := fmod(tsec * (0.7 + wind_amount) + float(line.get_meta("phase")), 1.0)
+		var edge_x := 10.0 if side < 0.0 else view.x - 10.0 - line.size.x
+		line.position = Vector2(edge_x + side * cycle * 26.0,
+			float(line.get_meta("y_frac")) * view.y)
+		line.color.a = wind_amount * 0.16 * sin(PI * cycle)
