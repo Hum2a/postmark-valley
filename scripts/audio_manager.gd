@@ -34,7 +34,7 @@ func _ready() -> void:
 	_streams["click"] = _tone([880.0], 0.07, 0.25, 18.0)
 	_streams["gate"] = _melody([392.0, 523.25, 659.25], 0.18, 0.38)
 	_streams["thud"] = _tone([90.0, 60.0], 0.18, 0.5, 14.0)
-	_streams["music"] = _music_loop()
+	_streams["music"] = music_stream("title")
 	_music_player = AudioStreamPlayer.new()
 	_music_player.stream = _streams["music"]
 	_music_player.bus = "Music"
@@ -54,6 +54,60 @@ func _ready() -> void:
 		add_child(voice_p)
 		_voice_players.append(voice_p)
 	_apply_volume()
+
+
+# --- music themes (#47) -------------------------------------------------------
+# Original synthesized loops, one per season plus title. Generated lazily
+# (first use) and cached, so startup only pays for the title theme.
+const MUSIC_THEMES: Dictionary = {
+	"title": {"chords": [[130.81, 196.0, 261.63], [110.0, 164.81, 220.0],
+		[87.31, 130.81, 174.61], [98.0, 146.83, 196.0]],
+		"scale": [523.25, 587.33, 659.25, 783.99, 880.0],
+		"pattern": [0, 2, 4, 2, 3, 4, 2, 1], "pluck": 1.5, "gain": 0.15},
+	"spring": {"chords": [[146.83, 220.0, 293.66], [123.47, 185.0, 246.94],
+		[98.0, 146.83, 196.0], [110.0, 164.81, 220.0]],
+		"scale": [587.33, 659.25, 739.99, 880.0, 987.77],
+		"pattern": [0, 2, 3, 4, 3, 2, 1, 2], "pluck": 1.5, "gain": 0.14},
+	"summer": {"chords": [[164.81, 246.94, 329.63], [130.81, 196.0, 261.63],
+		[110.0, 164.81, 220.0], [146.83, 220.0, 293.66]],
+		"scale": [659.25, 783.99, 880.0, 987.77, 1174.66],
+		"pattern": [4, 3, 2, 3, 4, 2, 1, 0], "pluck": 1.25, "gain": 0.14},
+	"autumn": {"chords": [[110.0, 164.81, 220.0], [87.31, 130.81, 174.61],
+		[98.0, 146.83, 196.0], [82.41, 123.47, 164.81]],
+		"scale": [440.0, 523.25, 587.33, 659.25, 783.99],
+		"pattern": [2, 1, 0, 1, 2, 3, 2, 1], "pluck": 2.0, "gain": 0.15},
+	"winter": {"chords": [[98.0, 146.83, 196.0], [73.42, 110.0, 146.83],
+		[87.31, 130.81, 174.61], [82.41, 123.47, 164.81]],
+		"scale": [392.0, 440.0, 523.25, 587.33, 659.25],
+		"pattern": [0, 1, 2, 1, 0, -1, 0, 1], "pluck": 2.0, "gain": 0.13},
+}
+var current_music_theme: String = "title"
+var _music_cache: Dictionary = {}
+
+
+func music_theme_names() -> Array:
+	return MUSIC_THEMES.keys()
+
+
+func music_stream(theme_name: String) -> AudioStreamWAV:
+	if not MUSIC_THEMES.has(theme_name):
+		theme_name = "title"
+	if not _music_cache.has(theme_name):
+		_music_cache[theme_name] = _music_loop(MUSIC_THEMES[theme_name])
+	return _music_cache[theme_name]
+
+
+func set_music_theme(theme_name: String) -> void:
+	if theme_name == current_music_theme and _music_player \
+			and _music_player.stream == music_stream(theme_name):
+		return
+	current_music_theme = theme_name if MUSIC_THEMES.has(theme_name) else "title"
+	if _music_player:
+		var was_playing: bool = _music_player.playing
+		_music_player.stream = music_stream(current_music_theme)
+		_streams["music"] = _music_player.stream
+		if was_playing:
+			_music_player.play()
 
 
 func start_music() -> void:
@@ -220,19 +274,14 @@ func _melody(notes: Array, note_seconds: float, gain: float) -> AudioStreamWAV:
 	return _wav(samples)
 
 
-func _music_loop() -> AudioStreamWAV:
-	# 32 seconds: four soft chords (C – Am – F – G) with a sparse plucked
-	# melody on top. Slow attack/release pads so the loop point is seamless.
-	var seconds := 32.0
+func _music_loop(theme: Dictionary) -> AudioStreamWAV:
+	# 12 seconds: four soft chords with a sparse plucked melody. Slow
+	# attack/release pads (sin^2 envelope per chord) so the loop is seamless.
+	var seconds := 12.0
 	var count := int(seconds * SAMPLE_RATE)
 	var samples := PackedFloat32Array()
 	samples.resize(count)
-	var chords: Array = [
-		[130.81, 196.0, 261.63, 329.63],
-		[110.0, 164.81, 220.0, 261.63],
-		[87.31, 130.81, 174.61, 220.0],
-		[98.0, 146.83, 196.0, 246.94],
-	]
+	var chords: Array = theme["chords"]
 	var chord_len := seconds / chords.size()
 	for c in chords.size():
 		var start := int(c * chord_len * SAMPLE_RATE)
@@ -245,16 +294,18 @@ func _music_loop() -> AudioStreamWAV:
 			var v := 0.0
 			for f in chords[c]:
 				v += sin(TAU * float(f) * t) + 0.25 * sin(TAU * float(f) * 2.0 * t)
-			samples[idx] += v / chords[c].size() * env * 0.16
-	# Plucked melody: pentatonic, one note every 2 seconds, deterministic.
-	var scale: Array = [523.25, 587.33, 659.25, 783.99, 880.0, 783.99, 659.25, 587.33]
-	var pattern: Array = [0, 2, 4, 2, 5, 4, 2, 1, 0, 2, 3, 2, 4, 6, 4, 2]
+			samples[idx] += v / chords[c].size() * env * float(theme["gain"])
+	var scale: Array = theme["scale"]
+	var pattern: Array = theme["pattern"]
+	var pluck: float = float(theme["pluck"])
 	for n in pattern.size():
-		var start := int(n * 2.0 * SAMPLE_RATE)
-		var freq := float(scale[pattern[n] % scale.size()])
+		if int(pattern[n]) < 0:
+			continue
+		var start := int(n * pluck * SAMPLE_RATE)
+		var freq := float(scale[int(pattern[n]) % scale.size()])
 		var length := int(1.8 * SAMPLE_RATE)
 		for i in length:
 			var idx := (start + i) % count
 			var t := float(i) / SAMPLE_RATE
-			samples[idx] += sin(TAU * freq * t) * exp(-2.2 * t) * 0.10
+			samples[idx] += sin(TAU * freq * t) * exp(-2.2 * t) * 0.09
 	return _wav(samples, true)

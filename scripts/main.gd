@@ -227,6 +227,7 @@ func start_game() -> void:
 	bike.set("controls_enabled", true)
 	day_cycle.set("paused", false)
 	_round_started_at = _elapsed
+	audio.set_music_theme(season_manager.season_name().to_lower())
 	audio.start_music()
 	audio.play("click")
 	_toast("Day %d — %s. Pick up today's parcels at the post office." % [
@@ -434,6 +435,8 @@ func _on_trust_unlocked() -> void:
 
 func _on_season_changed(_new_season: int) -> void:
 	_apply_season()
+	if state == GameState.PLAYING:
+		audio.set_music_theme(season_manager.season_name().to_lower())
 
 
 func _on_bell() -> void:
@@ -1175,6 +1178,12 @@ func _autotest_tick() -> void:
 			_autotest_check(UiTheme.default_font != null
 				and ResourceLoader.exists("res://assets/fonts/NotoSans-Bold.ttf"),
 				"OFL font bundled and set as theme font")
+			_autotest_check(audio.music_theme_names().size() == 5,
+				"four season themes plus a title theme defined")
+			var winter_stream: AudioStreamWAV = audio.music_stream("winter")
+			_autotest_check(winter_stream.loop_mode == AudioStreamWAV.LOOP_FORWARD
+				and winter_stream.data != audio.music_stream("spring").data,
+				"season themes are seamless loops and distinct")
 		1:
 			_teleport_bike(village["pickup_point"])
 			_interact()
