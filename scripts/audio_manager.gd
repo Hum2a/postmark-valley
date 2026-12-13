@@ -13,11 +13,24 @@ const BUS_NAMES: Array[String] = ["Master", "Music", "SFX", "Ambience", "UI", "V
 const BUS_DEFAULTS: Dictionary = {"Master": 0.8, "Music": 0.55, "SFX": 0.9,
 	"Ambience": 0.7, "UI": 0.8, "Voice": 0.9}
 # Which bus each named sound belongs on.
+const SURFACE_SOUND: Dictionary = {
+	"road": {"smooth": 0.72, "gain": 0.20, "seed": 11},
+	"grass": {"smooth": 0.90, "gain": 0.13, "seed": 12},
+	"gravel": {"smooth": 0.25, "gain": 0.30, "seed": 13},
+	"mud": {"smooth": 0.94, "gain": 0.18, "seed": 14},
+	"snow": {"smooth": 0.82, "gain": 0.22, "seed": 15},
+	"ice": {"smooth": 0.45, "gain": 0.12, "seed": 16},
+}
 const SOUND_BUS: Dictionary = {"bell": "SFX", "pickup": "SFX", "deliver": "UI",
-	"complete": "UI", "click": "UI", "gate": "SFX", "thud": "SFX", "music": "Music"}
+	"complete": "UI", "click": "UI", "gate": "SFX", "thud": "SFX", "brake": "SFX", "music": "Music"}
 var bus_volumes: Dictionary = BUS_DEFAULTS.duplicate()
 var _ui_players: Array[AudioStreamPlayer] = []
 var _voice_players: Array[AudioStreamPlayer] = []
+var _tyre_player: AudioStreamPlayer
+var _freewheel_player: AudioStreamPlayer
+var _chain_player: AudioStreamPlayer
+var _bike_surface: String = ""
+var _brake_cooldown: float = 0.0
 
 var _music_player: AudioStreamPlayer
 var _music_player_b: AudioStreamPlayer
@@ -38,6 +51,13 @@ func _ready() -> void:
 	_streams["click"] = _tone([880.0], 0.07, 0.25, 18.0)
 	_streams["gate"] = _melody([392.0, 523.25, 659.25], 0.18, 0.38)
 	_streams["thud"] = _tone([90.0, 60.0], 0.18, 0.5, 14.0)
+	_streams["brake"] = _tone([2400.0, 3100.0], 0.45, 0.16, 4.0)
+	_streams["freewheel"] = _tick_loop(18, 0.10)
+	_streams["chain"] = _noise_loop(1.6, 0.55, 0.16, 41)
+	for surface in SURFACE_SOUND:
+		var cfg: Dictionary = SURFACE_SOUND[surface]
+		_streams["tyre_" + surface] = _noise_loop(2.0, cfg["smooth"],
+			cfg["gain"], cfg["seed"])
 	_streams["music"] = music_stream("title")
 	_music_player = AudioStreamPlayer.new()
 	_music_player.stream = _streams["music"]
@@ -48,6 +68,15 @@ func _ready() -> void:
 	_music_player_b.volume_db = -80.0
 	add_child(_music_player_b)
 	_ensure_music_filter()
+	for pair in [["tyre", "_tyre_player"], ["freewheel", "_freewheel_player"],
+			["chain", "_chain_player"]]:
+		var loop_p := AudioStreamPlayer.new()
+		loop_p.bus = "SFX"
+		loop_p.volume_db = -80.0
+		add_child(loop_p)
+		set(pair[1], loop_p)
+	_freewheel_player.stream = _streams["freewheel"]
+	_chain_player.stream = _streams["chain"]
 	for i in 6:
 		var p := AudioStreamPlayer.new()
 		p.bus = "SFX"
@@ -187,6 +216,33 @@ func play(sound_name: String) -> void:
 			p.volume_db = 0.0
 			p.play()
 			return
+
+
+func update_bike_audio(speed: float, pedalling: bool, braking: bool,
+		surface: String, delta: float) -> void:
+	_brake_cooldown = maxf(0.0, _brake_cooldown - delta)
+	var rolling := clampf(absf(speed) / 10.0, 0.0, 1.0)
+	if surface != _bike_surface and _streams.has("tyre_" + surface):
+		_bike_surface = surface
+		_tyre_player.stream = _streams["tyre_" + surface]
+		if not _tyre_player.playing:
+			_tyre_player.play()
+	_tyre_player.volume_db = -80.0 if muted or rolling < 0.03 \
+		else lerpf(-26.0, -9.0, rolling)
+	_tyre_player.pitch_scale = lerpf(0.7, 1.25, rolling)
+	var coasting := rolling > 0.08 and not pedalling and not braking
+	if coasting and not _freewheel_player.playing:
+		_freewheel_player.play()
+	_freewheel_player.volume_db = -80.0 if muted or not coasting \
+		else lerpf(-24.0, -13.0, rolling)
+	_freewheel_player.pitch_scale = lerpf(0.6, 1.6, rolling)
+	if pedalling and rolling > 0.03 and not _chain_player.playing:
+		_chain_player.play()
+	_chain_player.volume_db = -80.0 if muted or not pedalling or rolling < 0.03 \
+		else lerpf(-26.0, -16.0, rolling)
+	if braking and absf(speed) > 2.5 and _brake_cooldown <= 0.0:
+		play("brake")
+		_brake_cooldown = 1.4
 
 
 func _ensure_buses() -> void:
@@ -331,6 +387,39 @@ func _melody(notes: Array, note_seconds: float, gain: float) -> AudioStreamWAV:
 			var env := exp(-5.0 * t)
 			samples[i] += (sin(TAU * freq * t) + 0.35 * sin(TAU * freq * 2.0 * t)) * env * gain * 0.75
 	return _wav(samples)
+
+
+func _noise_loop(seconds: float, smoothing: float, gain: float,
+		seed_value: int) -> AudioStreamWAV:
+	# Deterministic filtered noise; crossfaded ends so it loops cleanly.
+	var count := int(seconds * SAMPLE_RATE)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value * 7919 + 13
+	var value := 0.0
+	for i in count:
+		value = lerpf(rng.randf_range(-1.0, 1.0), value, smoothing)
+		samples[i] = value * gain
+	var fade := int(0.08 * SAMPLE_RATE)
+	for i in fade:
+		var t := float(i) / float(fade)
+		samples[i] = lerpf(samples[count - fade + i], samples[i], t)
+	return _wav(samples, true)
+
+
+func _tick_loop(ticks_per_second: int, gain: float) -> AudioStreamWAV:
+	var seconds := 1.0
+	var count := int(seconds * SAMPLE_RATE)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	for tick in ticks_per_second:
+		var start := int(float(tick) / ticks_per_second * SAMPLE_RATE)
+		for i in int(0.012 * SAMPLE_RATE):
+			var t := float(i) / SAMPLE_RATE
+			samples[(start + i) % count] += sin(TAU * 3400.0 * t) \
+				* exp(-260.0 * t) * gain
+	return _wav(samples, true)
 
 
 func _music_loop(theme: Dictionary) -> AudioStreamWAV:

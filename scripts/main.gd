@@ -634,6 +634,11 @@ func _process(delta: float) -> void:
 	_elapsed += delta
 	_update_sky_and_lamps(delta)
 	audio.set_daypart(day_cycle.time_of_day)
+	if state == GameState.PLAYING:
+		audio.update_bike_audio(bike.speed,
+			Input.is_action_pressed("pedal_forward"),
+			Input.is_action_pressed("brake"),
+			surface_at(bike.global_position), delta)
 	_update_bike_speed_multiplier()
 	_animate_world(delta)
 	_update_hud()
@@ -813,6 +818,22 @@ func _update_bike_speed_multiplier() -> void:
 		bike.set("speed_multiplier", season_manager.route_speed_multiplier("hill_path"))
 	else:
 		bike.set("speed_multiplier", 1.0)
+
+
+func surface_at(pos: Vector3) -> String:
+	# Heuristic over the known path layout until surface types (MUD-164) land.
+	var season: int = season_manager.current_season
+	var hill_centre: Vector3 = village["hill_centre"]
+	if season == SeasonManagerScript.Season.WINTER:
+		return "ice" if pos.distance_to(hill_centre) < village["hill_radius"] else "snow"
+	if absf(pos.x + 32.0) < 4.5 and absf(pos.z - 18.0) > 2.5:
+		return "mud" if season == SeasonManagerScript.Season.SPRING else "gravel"
+	var on_path := (absf(pos.x) < 1.9 and pos.z > -20.0 and pos.z < 28.0) \
+		or (absf(pos.z - 10.0) < 1.9 and pos.x > -30.0 and pos.x < 36.0) \
+		or (absf(pos.x + 26.0) < 1.9 and pos.z > -9.0 and pos.z < 21.0) \
+		or (absf(pos.x - 36.0) < 1.9 and pos.z > -36.0 and pos.z < 20.0) \
+		or (absf(pos.z - 18.0) < 1.8 and pos.x > -40.0 and pos.x < -24.0)
+	return "road" if on_path else "grass"
 
 
 # --- HUD & menus -------------------------------------------------------------------
@@ -1194,6 +1215,15 @@ func _autotest_tick() -> void:
 			_autotest_check(audio.current_music_theme == "summer",
 				"music crossfade targets the new theme")
 			audio.set_music_theme("spring")
+			for surface in ["road", "grass", "gravel", "mud", "snow", "ice"]:
+				_autotest_check(audio._streams.has("tyre_" + surface),
+					"tyre sound exists: " + surface)
+			_autotest_check(audio._streams.has("freewheel")
+				and audio._streams.has("chain") and audio._streams.has("brake"),
+				"freewheel, chain and brake sounds exist")
+			_autotest_check(surface_at(Vector3(0, 0, 4)) == "road"
+				and surface_at(Vector3(18, 0, -20)) == "grass",
+				"surface heuristic: path is road, field is grass")
 		1:
 			_teleport_bike(village["pickup_point"])
 			_interact()
