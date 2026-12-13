@@ -439,10 +439,14 @@ func _paths(village: Node3D) -> void:
 		[Vector3(3.0, 0.06, 14), Vector3(-18, 0.03, -12)],    # hill path approach
 		[Vector3(14, 0.06, 3.0), Vector3(12, 0.03, 8)],       # garden shortcut lane
 		[Vector3(3.0, 0.06, 18), Vector3(8, 0.03, 18)],       # hilltop cottage lane
+		[Vector3(46, 0.06, 3.2), Vector3(-18, 0.03, -16)],     # west lane (#24)
+		[Vector3(3.2, 0.06, 30), Vector3(-40, 0.03, -2)],      # westfield lane
+		[Vector3(52, 0.06, 3.2), Vector3(24, 0.03, -36)],      # south lane
+		[Vector3(3.2, 0.06, 44), Vector3(48, 0.03, -4)],       # east field lane
 	]
 	# Surface kinds for MUD-164: main streets are road, riverside/bridge
 	# approaches are gravel, the rest are paths.
-	var kinds := ["road", "road", "gravel", "gravel", "path", "path", "path", "path", "path"]
+	var kinds := ["road", "road", "gravel", "gravel", "path", "path", "path", "path", "path", "path", "path", "path", "path"]
 	var surface_segments: Array = []
 	for i in segments.size():
 		surface_segments.append({"size": segments[i][0], "pos": segments[i][1],
@@ -555,12 +559,32 @@ func _homes(village: Node3D) -> void:
 		["hilltop_cottage", Vector3(8, 0, 26), Color(0.94, 0.8, 0.72), Color(0.55, 0.38, 0.26), "HILLTOP COTTAGE"],
 		["orchard_cottage", Vector3(36, 0, 16), Color(0.9, 0.92, 0.78), Color(0.45, 0.55, 0.32), "ORCHARD COTTAGE"],
 		["pond_cottage", Vector3(36, 0, -32), Color(0.88, 0.86, 0.94), Color(0.42, 0.4, 0.6), "POND COTTAGE"],
+		# New addresses (#10) incl. the west lane area (#24); placeholder
+		# resident names pending Humza's roster approval (MUD-201).
+		["willow_cottage", Vector3(-36, 0, 10), Color(0.9, 0.94, 0.82), Color(0.35, 0.5, 0.35), "WILLOW COTTAGE"],
+		["lantern_house", Vector3(-12, 0, 22), Color(0.96, 0.9, 0.78), Color(0.6, 0.42, 0.25), "LANTERN HOUSE"],
+		["bramble_cottage", Vector3(26, 0, 24), Color(0.92, 0.84, 0.88), Color(0.45, 0.35, 0.5), "BRAMBLE COTTAGE"],
+		["millers_rest", Vector3(48, 0, 10), Color(0.88, 0.82, 0.72), Color(0.5, 0.38, 0.28), "MILLER'S REST"],
+		["foxglove_cottage", Vector3(48, 0, -18), Color(0.94, 0.86, 0.9), Color(0.55, 0.4, 0.55), "FOXGLOVE COTTAGE"],
+		["harbour_view", Vector3(14, 0, -36), Color(0.84, 0.9, 0.92), Color(0.35, 0.45, 0.6), "HARBOUR VIEW"],
+		["stonebridge_house", Vector3(-44, 0, 28), Color(0.86, 0.84, 0.8), Color(0.48, 0.46, 0.42), "STONEBRIDGE HOUSE"],
+		["westfield_cottage", Vector3(-40, 0, -16), Color(0.92, 0.9, 0.8), Color(0.58, 0.4, 0.3), "WESTFIELD COTTAGE"],
 	]
 	var delivery_points: Dictionary = {}
 	var markers: Dictionary = {}
-	for home in homes:
+	var variant_sizes: Array = [Vector3(6, 4, 5), Vector3(5.2, 3.6, 4.6),
+		Vector3(6.8, 4.4, 5.4), Vector3(5.6, 4.8, 4.8)]
+	var door_colours: Array = [Color(0.45, 0.28, 0.18), Color(0.25, 0.45, 0.4),
+		Color(0.65, 0.3, 0.3), Color(0.3, 0.35, 0.6), Color(0.85, 0.6, 0.2)]
+	for hi in homes.size():
+		var home: Array = homes[hi]
 		var pos: Vector3 = home[1]
-		_building(village, pos, Vector3(6, 4, 5), home[2], home[3], home[4], -1.0)
+		_building(village, pos, variant_sizes[hi % variant_sizes.size()],
+			home[2], home[3], home[4], -1.0, door_colours[hi % door_colours.size()])
+		# Post box by every door (#10): red box on a post, readable from bike.
+		_cyl(village, 0.07, 0.9, pos + Vector3(2.2, 0.45, -3.4), Color(0.4, 0.3, 0.2))
+		_box(village, Vector3(0.55, 0.7, 0.4), pos + Vector3(2.2, 1.15, -3.4),
+			Color(0.78, 0.22, 0.2), true)
 		var door := pos + Vector3(0, 0, -3.6)
 		delivery_points[home[0]] = door
 		markers[home[0]] = _marker(village, door, Color(0.45, 0.95, 0.55))
@@ -886,6 +910,16 @@ func _person(parent: Node3D, pos: Vector3, outfit: Color, hair: Color,
 			var cap := _cyl(head, 0.3, 0.11, Vector3(0, 0.22, 0), hair)
 			cap.scale.z = 0.9
 			_box(head, Vector3(0.34, 0.05, 0.3), Vector3(0, 0.18, -0.32), hair)
+		"bobble":
+			_sphere(head, 0.3, Vector3(0, 0.14, 0.03), hair, 0.78)
+			_sphere(head, 0.12, Vector3(0, 0.42, 0), Color(0.95, 0.9, 0.85))
+		"cap":
+			var cap2 := _cyl(head, 0.29, 0.14, Vector3(0, 0.2, 0), outfit.darkened(0.15))
+			cap2.scale.z = 0.92
+			_box(head, Vector3(0.36, 0.04, 0.34), Vector3(0, 0.15, -0.36), outfit.darkened(0.15))
+		"ponytail":
+			_sphere(head, 0.29, Vector3(0, 0.13, 0.05), hair, 0.75)
+			_cyl(head, 0.09, 0.55, Vector3(0, -0.05, 0.3), hair)
 		"scarf":
 			_sphere(head, 0.3, Vector3(0, 0.14, 0.04), hair, 0.78)
 			var scarf := _cyl(p, 0.24, 0.2, Vector3(0, 1.42, 0), Color(0.92, 0.62, 0.25))
@@ -902,6 +936,15 @@ func _people(village: Node3D) -> void:
 			Color(0.9, 0.72, 0.58), "flatcap"],
 		["priya", "Priya", Vector3(-11.5, 0, -1.5), Color(0.85, 0.45, 0.3), Color(0.2, 0.14, 0.12),
 			Color(0.72, 0.5, 0.38), "scarf"],
+		# New residents (#12), placeholder names pending MUD-201 approval.
+		["ada", "Ada", Vector3(-34, 0, 5), Color(0.35, 0.6, 0.45), Color(0.55, 0.35, 0.2), Color(0.9, 0.72, 0.58), "bobble"],
+		["felix", "Felix", Vector3(-10, 0, 17), Color(0.85, 0.65, 0.25), Color(0.25, 0.2, 0.18), Color(0.95, 0.8, 0.65), "cap"],
+		["noor", "Noor", Vector3(24, 0, 19), Color(0.55, 0.4, 0.7), Color(0.15, 0.12, 0.1), Color(0.72, 0.5, 0.38), "scarf"],
+		["stan", "Stan", Vector3(46, 0, 5), Color(0.5, 0.45, 0.4), Color(0.7, 0.68, 0.65), Color(0.9, 0.72, 0.58), "flatcap"],
+		["ivy", "Ivy", Vector3(46, 0, -23), Color(0.75, 0.4, 0.55), Color(0.65, 0.3, 0.15), Color(0.95, 0.8, 0.65), "ponytail"],
+		["moss", "Moss", Vector3(12, 0, -31), Color(0.3, 0.5, 0.55), Color(0.3, 0.25, 0.2), Color(0.6, 0.42, 0.3), "bobble"],
+		["ruth", "Ruth", Vector3(-42, 0, 23), Color(0.7, 0.35, 0.35), Color(0.85, 0.83, 0.8), Color(0.9, 0.72, 0.58), "bun"],
+		["emrys", "Emrys", Vector3(-38, 0, -11), Color(0.4, 0.45, 0.65), Color(0.2, 0.16, 0.14), Color(0.72, 0.5, 0.38), "cap"],
 	]
 	for entry in cast:
 		var node := _person(village, entry[2], entry[3], entry[4], entry[5], entry[6])

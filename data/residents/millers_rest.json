@@ -1,0 +1,33 @@
+{
+  "order": 9,
+  "home_id": "millers_rest",
+  "home_name": "Miller's Rest",
+  "resident_name": "Stan",
+  "person_id": "stan",
+  "placeholder_name": true,
+  "dialogue": {
+    "name": "Stan",
+    "lines": [
+      "Mill's quiet now, but the wheel still dreams.",
+      "Slow rounds, warm tea. That's the secret."
+    ],
+    "gate_line": "Word travels fast \u2014 Mabel's gate, eh?"
+  },
+  "story_days": [
+    5
+  ],
+  "schedule": [
+    {
+      "from_hour": 8,
+      "place": "home"
+    },
+    {
+      "from_hour": 12,
+      "place": "green"
+    },
+    {
+      "from_hour": 16,
+      "place": "home"
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "order": 12,
+  "home_id": "stonebridge_house",
+  "home_name": "Stonebridge House",
+  "resident_name": "Ruth",
+  "person_id": "ruth",
+  "placeholder_name": true,
+  "dialogue": {
+    "name": "Ruth",
+    "lines": [
+      "Stonebridge has stood a hundred years. Post still finds us.",
+      "I wave at every bell. Tradition now."
+    ],
+    "gate_line": "Word travels fast \u2014 Mabel's gate, eh?"
+  },
+  "story_days": [
+    7
+  ],
+  "schedule": [
+    {
+      "from_hour": 8,
+      "place": "home"
+    },
+    {
+      "from_hour": 12,
+      "place": "green"
+    },
+    {
+      "from_hour": 16,
+      "place": "home"
+    }
+  ]
+}
