@@ -33,6 +33,7 @@ const AchievementsScript := preload("res://scripts/achievements.gd")
 const SaveCloudScript := preload("res://scripts/save_cloud.gd")
 const RichPresenceScript := preload("res://scripts/rich_presence.gd")
 const DemoModeScript := preload("res://scripts/demo_mode.gd")
+const CameraPathScript := preload("res://scripts/camera_path.gd")
 
 enum GameState { TITLE, PLAYING, PAUSED, SUMMARY }
 
@@ -293,6 +294,22 @@ func _input(event: InputEvent) -> void:
 					if path != "":
 						achievements.unlock("PHOTOGRAPHER")
 					_photo_hint.text = "Saved %s   F2/Esc exit" % path if path != "" else "Could not save photo"
+				KEY_K:
+					var pose: Dictionary = _photo_mode.camera_pose()
+					var count: int = _camera_path.add_keyframe(
+						pose["position"], pose["yaw"], pose["pitch"])
+					_photo_hint.text = "Keyframe %d recorded — K add, P play path, C clear, F2/Esc exit" % count
+				KEY_P:
+					if _camera_path.keyframes.size() >= 2:
+						_path_playing = true
+						_path_time = 0.0
+						_photo_hint.text = "Playing camera path (%.0fs) — clean HUD, record now" % _camera_path.duration()
+					else:
+						_photo_hint.text = "Record at least 2 keyframes with K first"
+				KEY_C:
+					_camera_path.clear()
+					_path_playing = false
+					_photo_hint.text = "Camera path cleared — K records a keyframe"
 				KEY_ESCAPE:
 					_exit_photo_mode()
 		return
@@ -806,6 +823,11 @@ func _process(delta: float) -> void:
 		_subtitle_timer -= delta
 		if _subtitle_timer <= 0.0 and _subtitle_label:
 			_subtitle_label.visible = false
+	if _path_playing and _photo_mode and _photo_mode.active:
+		_path_time += delta
+		_photo_mode.set_camera_pose(_camera_path.sample(_path_time))
+		if _path_time >= _camera_path.duration():
+			_path_playing = false
 	if _auto_pedal and state == GameState.PLAYING:
 		Input.action_press("pedal_forward")
 	if state == GameState.TITLE and _title_camera:
@@ -1785,6 +1807,8 @@ func _autotest_tick() -> void:
 	match _autotest_step:
 		0:
 			_autotest_check(state == GameState.TITLE, "game starts on the title screen")
+			_autotest_check(CameraPathScript.self_test().is_empty(),
+				"trailer camera path spline through keyframes (#117)")
 			_autotest_check(DemoModeScript.self_test().is_empty()
 				and _demo_panel != null,
 				"demo mode: flag, day-2 end, wishlist placeholder (#107)")
@@ -2483,6 +2507,8 @@ var _photo_layer: CanvasLayer
 
 
 func _enter_photo_mode() -> void:
+	if _camera_path == null:
+		_camera_path = CameraPathScript.new()
 	if _photo_mode == null:
 		_photo_mode = PhotoModeScript.new()
 		add_child(_photo_mode)
@@ -2686,3 +2712,8 @@ func _show_demo_end() -> void:
 	bike.set("controls_enabled", false)
 	day_cycle.set("paused", true)
 	audio.play("complete")
+
+
+var _camera_path: RefCounted
+var _path_playing: bool = false
+var _path_time: float = 0.0

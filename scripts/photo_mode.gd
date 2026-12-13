@@ -62,6 +62,20 @@ func exit() -> void:
 	exited.emit()
 
 
+func camera_pose() -> Dictionary:
+	return {"position": _camera.global_position if _camera else Vector3.ZERO,
+		"yaw": _yaw, "pitch": _pitch}
+
+
+func set_camera_pose(pose: Dictionary) -> void:
+	if _camera == null:
+		return
+	_camera.global_position = pose["position"]
+	_yaw = float(pose["yaw"])
+	_pitch = float(pose["pitch"])
+	_apply_rotation()
+
+
 func cycle_filter() -> String:
 	filter_index = (filter_index + 1) % FILTERS.size()
 	_apply_filter()
