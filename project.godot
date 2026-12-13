@@ -30,6 +30,12 @@ window/stretch/aspect="expand"
 window/size/resizable=true
 window/vsync/vsync_mode=1
 
+[debug]
+
+file_logging/enable_file_logging=true
+file_logging/log_path="user://logs/godot.log"
+file_logging/max_log_files=5
+
 [physics]
 
 common/physics_ticks_per_second=60

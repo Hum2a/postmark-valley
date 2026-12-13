@@ -34,6 +34,7 @@ const SaveCloudScript := preload("res://scripts/save_cloud.gd")
 const RichPresenceScript := preload("res://scripts/rich_presence.gd")
 const DemoModeScript := preload("res://scripts/demo_mode.gd")
 const CameraPathScript := preload("res://scripts/camera_path.gd")
+const LogCaptureScript := preload("res://scripts/log_capture.gd")
 
 enum GameState { TITLE, PLAYING, PAUSED, SUMMARY }
 
@@ -121,6 +122,7 @@ var _feel_climbed: bool = false
 
 
 func _ready() -> void:
+	print(LogCaptureScript.version_banner(SaveCloudScript.GAME_VERSION))
 	_build_started_msec = Time.get_ticks_msec()
 	_show_loading_overlay()
 	seed(20261212)
@@ -1402,6 +1404,7 @@ func _build_settings() -> void:
 	_build_controls_rows(_settings_box)
 	_build_accessibility_rows(_settings_box)
 	_build_display_rows(_settings_box)
+	_build_support_rows(_settings_box)
 	_make_button(box, "Back", func() -> void: _close_settings())
 
 
@@ -1807,6 +1810,9 @@ func _autotest_tick() -> void:
 	match _autotest_step:
 		0:
 			_autotest_check(state == GameState.TITLE, "game starts on the title screen")
+			_autotest_check(LogCaptureScript.self_test(
+				SaveCloudScript.GAME_VERSION).is_empty(),
+				"file logging + rotation + version banner (#130)")
 			_autotest_check(CameraPathScript.self_test().is_empty(),
 				"trailer camera path spline through keyframes (#117)")
 			_autotest_check(DemoModeScript.self_test().is_empty()
@@ -2717,3 +2723,18 @@ func _show_demo_end() -> void:
 var _camera_path: RefCounted
 var _path_playing: bool = false
 var _path_time: float = 0.0
+
+
+# --- support / logs (#130) -----------------------------------------------------
+
+func _build_support_rows(box: VBoxContainer) -> void:
+	var heading := _make_label(box, "Support", 22, Color(0.45, 0.16, 0.14))
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var version := _make_label(box, LogCaptureScript.version_banner(
+		SaveCloudScript.GAME_VERSION), 15, Color(0.45, 0.4, 0.35))
+	version.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_make_button(box, "Open logs folder", func() -> void:
+		if LogCaptureScript.open_logs_folder():
+			_toast("Logs folder opened — attach godot.log to bug reports.")
+		else:
+			_toast("Logs live in: " + LogCaptureScript.log_dir_absolute()))
