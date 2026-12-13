@@ -59,6 +59,7 @@ var _round_started_at: float = 0.0
 var _elapsed: float = 0.0
 var _gate_angle: float = 0.0
 var _late_warned_day: int = -1
+var _hop_cooldown: float = 0.0
 
 var _autotest: bool = false
 var _autotest_step: int = 0
@@ -631,6 +632,15 @@ func _process(delta: float) -> void:
 	_elapsed += delta
 	_update_sky_and_lamps(delta)
 	_update_bike_speed_multiplier()
+	_hop_cooldown = maxf(0.0, _hop_cooldown - delta)
+	if _hop_cooldown <= 0.0 and bike.is_on_floor() and absf(float(bike.get("speed"))) > 4.5:
+		for spot in village.get("bump_spots", []):
+			var flat := Vector2(bike.global_position.x - spot.x,
+				bike.global_position.z - spot.z)
+			if flat.length() < 1.5:
+				bike.call("launch_hop", absf(float(bike.get("speed"))) * 0.2)
+				_hop_cooldown = 1.2
+				break
 	_animate_world(delta)
 	_update_hud()
 	if _toast_timer > 0.0:
@@ -1259,6 +1269,14 @@ func _autotest_tick() -> void:
 			var glance: Dictionary = bike.call("collision_response", 0.1, 12.0)
 			_autotest_check(float(glance["kept_fraction"]) > 0.85,
 				"glancing hit keeps most speed")
+			_autotest_check((village["bump_spots"] as Array).size() == 3,
+				"three gentle bump spots in the village")
+			bike.call("launch_hop", 2.4)
+			_autotest_check(bike.velocity.y > 1.0, "bump hop gives air time")
+			bike.call("_land")
+			_autotest_check(float(bike.get("_squash")) > 0.9,
+				"landing squash triggers")
+			bike.velocity = Vector3.ZERO
 			_autotest_step = 12
 			_feel_state = 0
 			return
