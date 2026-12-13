@@ -11,6 +11,8 @@ var volume: float = 0.8  # 0..1, persisted
 var muted: bool = false
 
 var _music_player: AudioStreamPlayer
+var _wind_player: AudioStreamPlayer
+var wind_amount: float = 0.0  # 0..1, set from bike speed
 var _sfx_players: Array[AudioStreamPlayer] = []
 var _streams: Dictionary = {}
 
@@ -25,6 +27,11 @@ func _ready() -> void:
 	_streams["gate"] = _melody([392.0, 523.25, 659.25], 0.18, 0.38)
 	_streams["thud"] = _tone([90.0, 60.0], 0.18, 0.5, 14.0)
 	_streams["music"] = _music_loop()
+	_streams["wind"] = _wind_loop()
+	_wind_player = AudioStreamPlayer.new()
+	_wind_player.stream = _streams["wind"]
+	_wind_player.volume_db = -80.0
+	add_child(_wind_player)
 	_music_player = AudioStreamPlayer.new()
 	_music_player.stream = _streams["music"]
 	add_child(_music_player)
@@ -33,6 +40,39 @@ func _ready() -> void:
 		add_child(p)
 		_sfx_players.append(p)
 	_apply_volume()
+
+
+func set_wind(amount: float) -> void:
+	# Wind noise follows speed: silent in the village, a soft rush flat-out.
+	wind_amount = clampf(amount, 0.0, 1.0)
+	if _wind_player == null:
+		return
+	if wind_amount > 0.01 and not muted:
+		if not _wind_player.playing:
+			_wind_player.play()
+		_wind_player.volume_db = linear_to_db(maxf(volume * 0.35 * wind_amount, 0.001))
+	else:
+		_wind_player.volume_db = -80.0
+
+
+func _wind_loop() -> AudioStreamWAV:
+	# Filtered noise, crossfaded so the loop point is inaudible.
+	var seconds := 4.0
+	var count := int(seconds * SAMPLE_RATE)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4242
+	var lp := 0.0
+	for i in count:
+		lp = lerpf(lp, rng.randf_range(-1.0, 1.0), 0.08)
+		var swell := 0.75 + 0.25 * sin(TAU * float(i) / float(count) * 2.0)
+		samples[i] = lp * swell * 0.8
+	var fade := SAMPLE_RATE / 2
+	for i in fade:
+		var t := float(i) / float(fade)
+		samples[i] = lerpf(samples[count - fade + i], samples[i], t)
+	return _wav(samples, true)
 
 
 func start_music() -> void:
