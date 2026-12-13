@@ -79,8 +79,9 @@ func _turn_circle() -> Dictionary:
 	if not await _setup(GRASS) or await _accelerate() < 0.0:
 		return {"error": "bike did not reach entry speed for the circle"}
 	Input.action_press("steer_right")
-	# Let the bike settle into the full-pedal turn before sampling the circle.
+	# Use normal pedal input to hold a repeatable pace independently of the speed cap.
 	for _tick in ceili(0.4 / _duration_of_tick):
+		_pace_circle()
 		await _tree.physics_frame
 		if not _bike.is_on_floor() or _bike.is_on_wall():
 			return {"error": "bike left the clear, flat circle lane during warm-up at %s" % _bike.global_position}
@@ -89,7 +90,8 @@ func _turn_circle() -> Dictionary:
 	var previous_yaw := _bike.rotation.y
 	var yaw := 0.0
 	var distance := 0.0
-	for _tick in ceili(4.0 / _duration_of_tick):
+	for tick in ceili(4.0 / _duration_of_tick):
+		_pace_circle()
 		await _tree.physics_frame
 		if not _bike.is_on_floor() or _bike.is_on_wall():
 			return {"error": "bike left the clear, flat circle lane at %s" % _bike.global_position}
@@ -101,9 +103,17 @@ func _turn_circle() -> Dictionary:
 		if yaw >= TAU:
 			return {
 				"turn_radius": distance / yaw,
+				"turn_speed": distance / ((tick + 1) * _duration_of_tick),
 				"turn_closure": start.distance_to(position),
 			}
 	return {"error": "bike did not complete one full right turn within 4 s"}
+
+
+func _pace_circle() -> void:
+	if _bike.speed >= 13.9:
+		Input.action_release("pedal_forward")
+	elif _bike.speed <= 13.65:
+		Input.action_press("pedal_forward")
 
 
 func _hill() -> Dictionary:
