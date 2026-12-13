@@ -94,6 +94,7 @@ func _ready() -> void:
 	_music_player_b.bus = "Music"
 	_music_player_b.volume_db = -80.0
 	add_child(_music_player_b)
+	_ensure_master_limiter()
 	_ensure_music_filter()
 	for pair in [["tyre", "_tyre_player"], ["freewheel", "_freewheel_player"],
 			["chain", "_chain_player"]]:
@@ -199,6 +200,34 @@ func set_music_theme(theme_name: String) -> void:
 
 func _music_level_db() -> float:
 	return lerpf(0.0, -7.0, _night_amount)
+
+
+func _ensure_master_limiter() -> void:
+	var idx := AudioServer.get_bus_index("Master")
+	if idx < 0:
+		return
+	for i in AudioServer.get_bus_effect_count(idx):
+		if AudioServer.get_bus_effect(idx, i) is AudioEffectLimiter:
+			return
+	var limiter := AudioEffectLimiter.new()
+	limiter.ceiling_db = -1.0
+	limiter.threshold_db = -6.0
+	AudioServer.add_bus_effect(idx, limiter)
+
+
+func stream_peak(stream: AudioStreamWAV) -> float:
+	var peak := 0
+	var data := stream.data
+	for i in range(0, data.size() - 1, 2):
+		peak = maxi(peak, absi(data.decode_s16(i)))
+	return float(peak) / 32767.0
+
+
+func loudest_stream_peak() -> float:
+	var loudest := 0.0
+	for stream_name in _streams:
+		loudest = maxf(loudest, stream_peak(_streams[stream_name]))
+	return loudest
 
 
 func _ensure_music_filter() -> void:

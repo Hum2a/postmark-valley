@@ -1284,6 +1284,14 @@ func _autotest_tick() -> void:
 				== AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 				and first_3d.max_distance > 10.0,
 				"3D players use sensible distance falloff")
+			_autotest_check(audio.loudest_stream_peak() <= 0.98,
+				"no synthesised stream clips (peak %.2f)" % audio.loudest_stream_peak())
+			var master_idx := AudioServer.get_bus_index("Master")
+			var has_limiter := false
+			for i in AudioServer.get_bus_effect_count(master_idx):
+				if AudioServer.get_bus_effect(master_idx, i) is AudioEffectLimiter:
+					has_limiter = true
+			_autotest_check(has_limiter, "Master bus limiter prevents clipping")
 		1:
 			_teleport_bike(village["pickup_point"])
 			_interact()
