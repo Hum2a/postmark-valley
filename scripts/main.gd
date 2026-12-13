@@ -1252,6 +1252,10 @@ func _autotest_tick() -> void:
 			season_manager.set_season(SeasonManagerScript.Season.SUMMER)
 			_autotest_check((village["flowers"][0] as Node3D).visible, "flowers return in summer")
 		11:
+			_autotest_check(float(village["hill_radius"]) > 15.0,
+				"icy hill zone covers the ramp corners (radius %.1f)" % float(village["hill_radius"]))
+			_autotest_check(bike.find_children("TyreMark", "", true, false).size() == 2,
+				"both tyres carry a pale spin mark")
 			_autotest_step = 12
 			_feel_state = 0
 			return
@@ -1323,8 +1327,15 @@ func _autotest_feel() -> void:
 				var p := bike.global_position
 				_autotest_check(p.z > -14.7 and p.y > -0.25,
 					"bike stops at the post office instead of passing through (pos %s)" % p)
-				Input.action_press("pedal_forward")
+				Input.action_release("pedal_forward")
 				Input.action_press("steer_right")
+				_feel_frame = Engine.get_physics_frames()
+				_feel_state = 12
+		12:
+			if _phys_elapsed(_feel_frame) >= 0.8:
+				_autotest_check(absf(bike.global_position.x) < 0.4,
+					"A/D alone does not crawl the bike off a wall (pos %s)" % bike.global_position)
+				Input.action_press("pedal_forward")
 				_feel_frame = Engine.get_physics_frames()
 				_feel_state = 9
 		9:
