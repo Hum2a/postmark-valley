@@ -31,6 +31,7 @@ const SteamDeckScript := preload("res://scripts/steam_deck.gd")
 const SteamManagerScript := preload("res://scripts/steam_manager.gd")
 const AchievementsScript := preload("res://scripts/achievements.gd")
 const SaveCloudScript := preload("res://scripts/save_cloud.gd")
+const RichPresenceScript := preload("res://scripts/rich_presence.gd")
 
 enum GameState { TITLE, PLAYING, PAUSED, SUMMARY }
 
@@ -41,6 +42,7 @@ var dialogue: Node
 var audio: Node
 var steam: Node
 var achievements: Node
+var rich_presence: Node
 var bike: CharacterBody3D
 var village: Dictionary = {}
 var sun: DirectionalLight3D
@@ -128,7 +130,8 @@ func _ready() -> void:
 	audio = AudioManagerScript.new()
 	steam = SteamManagerScript.new()
 	achievements = AchievementsScript.new()
-	for node in [season_manager, delivery_manager, day_cycle, dialogue, audio, steam, achievements]:
+	rich_presence = RichPresenceScript.new()
+	for node in [season_manager, delivery_manager, day_cycle, dialogue, audio, steam, achievements, rich_presence]:
 		add_child(node)
 	_setup_lighting()
 	var builder := VillageBuilderScript.new()
@@ -157,6 +160,8 @@ func _ready() -> void:
 	_apply_accessibility()
 	_restore_window()
 	achievements.setup(steam)
+	rich_presence.setup(steam)
+	_update_rich_presence("title")
 	achievements.unlocked.connect(func(_id: String, display: String) -> void:
 		_toast("Achievement unlocked: %s" % display))
 	season_manager.season_changed.connect(_on_season_changed)
@@ -392,6 +397,7 @@ func start_next_day() -> void:
 		day_cycle.day, season_manager.season_name()])
 	_apply_season()
 	_refresh_markers()
+	_update_rich_presence("playing")
 
 
 func restart_day() -> void:
@@ -446,6 +452,7 @@ func _show_summary() -> void:
 		create_tween().tween_property(_summary_stamps, "scale", Vector2.ONE, 0.45) \
 			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_show_panel(_summary_panel, true)
+	_update_rich_presence("summary")
 	audio.play("complete")
 	save_game()
 
@@ -572,6 +579,7 @@ func _on_parcel_delivered(home_id: String, _delivered: int, _total: int) -> void
 	# One stamp per delivery for the journal album (#66).
 	_subtitle("[parcel delivered to %s]" % delivery_manager.home_name(home_id))
 	achievements.record_delivery(season_manager.current_season, day_cycle.time_of_day, delivery_manager.trust)
+	_update_rich_presence("playing")
 	stamps.append({"home": delivery_manager.home_name(home_id),
 		"day": day_cycle.day, "season": season_manager.season_name()})
 	_refresh_markers()
@@ -589,6 +597,7 @@ func _on_trust_unlocked() -> void:
 
 func _on_season_changed(_new_season: int) -> void:
 	_apply_season()
+	_update_rich_presence("playing" if state == GameState.PLAYING else "title")
 	if state == GameState.PLAYING:
 		audio.set_music_theme(season_manager.season_name().to_lower())
 
@@ -1770,6 +1779,8 @@ func _autotest_tick() -> void:
 	match _autotest_step:
 		0:
 			_autotest_check(state == GameState.TITLE, "game starts on the title screen")
+			_autotest_check(rich_presence.self_test().is_empty(),
+				"rich presence strings + offline tracking (#99)")
 			_autotest_check(SaveCloudScript.self_test().is_empty(),
 				"cloud-ready saves: stamp, atomic write, backup, conflict rule (#97)")
 			_autotest_check(achievements.self_test().is_empty(),
@@ -2592,3 +2603,10 @@ func _check_map_reader() -> void:
 	_opened_map_or_journal["map" if _map_open else "journal"] = true
 	if _opened_map_or_journal.size() >= 2:
 		achievements.unlock("MAP_READER")
+
+
+func _update_rich_presence(state_name: String) -> void:
+	if rich_presence:
+		rich_presence.update(state_name, season_manager.season_name(),
+			day_cycle.day, delivery_manager.delivered_count(),
+			delivery_manager.PARCELS_PER_DAY)
