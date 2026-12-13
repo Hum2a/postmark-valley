@@ -90,6 +90,10 @@ var _distance: float = 0.0
 var _camera_collision_frac: float = 1.0
 var _camera_look: Vector3 = Vector3(0, 1.15, 0)
 var _bell_shake: float = 0.0
+# F3 feel-tuning overlay (debug builds only, MUD-153).
+var _overlay: CanvasLayer
+var _overlay_readout: Label
+var _overlay_sliders: Dictionary = {}
 
 const WHEEL_RADIUS: float = 0.35
 
@@ -109,6 +113,7 @@ func _ready() -> void:
 	_build_visual()
 	_build_camera()
 	snap_camera_behind()
+	_build_feel_overlay()
 
 
 func _build_collision() -> void:
@@ -654,3 +659,92 @@ func speed_kmh() -> float:
 	# Show the speed you are actually moving, not the speed the pedals are asking for.
 	# Bonking a wall then reads as 0 km/h instead of a stuck "50".
 	return Vector2(velocity.x, velocity.z).length() * 3.6
+
+# --- F3 feel-tuning overlay (debug only) -------------------------------------
+# Sliders write straight into the @export numbers above, so a change is felt
+# on the next pedal stroke. Release exports never build the panel at all.
+
+const OVERLAY_FIELDS: Array = [
+	["max_speed", "Top speed", 4.0, 24.0],
+	["accel", "Accel", 2.0, 16.0],
+	["brake_decel", "Brake", 4.0, 28.0],
+	["turn_rate_degrees", "Turn rate", 60.0, 280.0],
+	["lean_degrees", "Lean", 0.0, 45.0],
+	["camera_distance", "Camera distance", 3.0, 10.0],
+	["camera_distance_at_speed", "Camera dist @speed", 3.0, 12.0],
+	["camera_fov", "Camera FOV", 40.0, 90.0],
+	["camera_fov_at_speed", "Camera FOV @speed", 40.0, 100.0],
+]
+
+
+func _build_feel_overlay() -> void:
+	if not OS.is_debug_build():
+		return
+	_overlay = CanvasLayer.new()
+	_overlay.name = "FeelOverlay"
+	_overlay.layer = 40
+	_overlay.visible = false
+	add_child(_overlay)
+	var panel := PanelContainer.new()
+	panel.position = Vector2(12, 12)
+	_overlay.add_child(panel)
+	var box := VBoxContainer.new()
+	panel.add_child(box)
+	var title := Label.new()
+	title.text = "Feel tuning (F3)"
+	box.add_child(title)
+	_overlay_readout = Label.new()
+	box.add_child(_overlay_readout)
+	for field in OVERLAY_FIELDS:
+		var row := HBoxContainer.new()
+		box.add_child(row)
+		var label := Label.new()
+		label.text = field[1]
+		label.custom_minimum_size = Vector2(150, 0)
+		row.add_child(label)
+		var slider := HSlider.new()
+		slider.min_value = field[2]
+		slider.max_value = field[3]
+		slider.step = 0.1
+		slider.custom_minimum_size = Vector2(170, 24)
+		slider.set_value_no_signal(float(get(field[0])))
+		var prop: String = field[0]
+		slider.value_changed.connect(func(v: float) -> void: set(prop, v))
+		row.add_child(slider)
+		_overlay_sliders[prop] = slider
+	var copy_button := Button.new()
+	copy_button.text = "Copy values"
+	copy_button.pressed.connect(func() -> void:
+		var text := feel_values_text()
+		print(text)
+		DisplayServer.clipboard_set(text))
+	box.add_child(copy_button)
+
+
+func feel_values_text() -> String:
+	# Paste-ready lines for scenes/player_bike.tscn / the Inspector.
+	var lines: Array[String] = []
+	for field in OVERLAY_FIELDS:
+		lines.append("%s = %s" % [field[0], str(snappedf(float(get(field[0])), 0.01))])
+	return "\n".join(lines)
+
+
+func toggle_feel_overlay() -> bool:
+	if _overlay == null:
+		return false
+	_overlay.visible = not _overlay.visible
+	return _overlay.visible
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo \
+			and (event as InputEventKey).physical_keycode == KEY_F3:
+		toggle_feel_overlay()
+
+
+func _process(_delta: float) -> void:
+	if _overlay and _overlay.visible and _overlay_readout:
+		_overlay_readout.text = "speed %.1f m/s  lean %.0f deg  steer %.2f\ncamera dist %.1f  fov %.0f" % [
+			speed, rad_to_deg(_lean), _steer_visual,
+			_camera.position.length() if _camera else 0.0,
+			_camera.fov if _camera else 0.0]

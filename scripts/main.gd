@@ -1252,6 +1252,13 @@ func _autotest_tick() -> void:
 			season_manager.set_season(SeasonManagerScript.Season.SUMMER)
 			_autotest_check((village["flowers"][0] as Node3D).visible, "flowers return in summer")
 		11:
+			_autotest_check(bike.get("_overlay") != null,
+				"F3 feel overlay exists in a debug build")
+			_autotest_check(bike.call("toggle_feel_overlay") == true,
+				"F3 overlay toggles on")
+			_autotest_check(str(bike.call("feel_values_text")).contains("max_speed"),
+				"copy-values text lists the feel numbers")
+			bike.call("toggle_feel_overlay")
 			_autotest_step = 12
 			_feel_state = 0
 			return
