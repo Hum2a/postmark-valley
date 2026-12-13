@@ -438,17 +438,42 @@ func camera_is_behind(min_dot: float = 0.65) -> bool:
 	return to_cam.normalized().dot(behind.normalized()) >= min_dot
 
 
+func shape_analogue(raw: float, deadzone: float = 0.15) -> float:
+	# Deadzone (centre ignored, stops drift), rescale, gentle expo curve:
+	# small tilts steer gently, full tilt still gives full lock.
+	var magnitude := absf(raw)
+	if magnitude <= deadzone:
+		return 0.0
+	var scaled := (magnitude - deadzone) / (1.0 - deadzone)
+	return signf(raw) * scaled * (0.65 + 0.35 * scaled)
+
+
 func _physics_process(delta: float) -> void:
 	var pedal: float = Input.get_axis("pedal_back", "pedal_forward") if controls_enabled else 0.0
 	var steer: float = Input.get_axis("steer_left", "steer_right") if controls_enabled else 0.0
 	var braking: bool = Input.is_action_pressed("brake") or not controls_enabled
+	var brake_strength := 1.0 if braking else 0.0
+	if controls_enabled:
+		# Analogue stick/triggers (MUD-160), combined by strongest input so
+		# keyboard behaviour is exactly as before when no pad is touched.
+		var stick := shape_analogue(Input.get_joy_axis(0, JOY_AXIS_LEFT_X))
+		if absf(stick) > absf(steer):
+			steer = stick
+		var trigger := shape_analogue(Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT), 0.08)
+		if trigger > pedal:
+			pedal = trigger
+		var brake_trigger := shape_analogue(Input.get_joy_axis(0, JOY_AXIS_TRIGGER_LEFT), 0.08)
+		if brake_trigger > 0.02:
+			braking = true
+			brake_strength = maxf(brake_strength if Input.is_action_pressed("brake") else 0.0,
+				brake_trigger)
 
 	if pedal > 0.0:
 		speed += accel * pedal * delta
 	elif pedal < 0.0:
 		speed += accel * pedal * 0.6 * delta  # reversing is slow
 	elif braking:
-		speed = move_toward(speed, 0.0, brake_decel * delta)
+		speed = move_toward(speed, 0.0, brake_decel * brake_strength * delta)
 	else:
 		speed = move_toward(speed, 0.0, coast_decel * delta)
 
