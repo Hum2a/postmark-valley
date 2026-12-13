@@ -254,6 +254,10 @@ Godot games ship on Steam as a native Windows export uploaded via SteamPipe.
 No Steam fee has been paid and no store page exists — do not pay the $100
 Steam Direct fee until the game has had a proper human playtest.
 
+## Licences
+
+Third-party notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md); credits text is in [docs/credits.md](docs/credits.md).
+
 ## Project layout
 
 ```
