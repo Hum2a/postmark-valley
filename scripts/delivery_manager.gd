@@ -25,7 +25,37 @@ var RESIDENTS: Dictionary = ResidentDataScript.resident_names()
 var parcels_in_satchel: int = 0
 var delivered: Dictionary = {}  # home_id -> bool, for today's targets
 var todays_targets: Array[String] = []
-var trust: int = 0
+var trust: int = 0  # village total, kept for HUD/summary compatibility
+# Per-resident trust (MUD-189): home_id -> level. Hearts, never a grind.
+var trust_by_home: Dictionary = {}
+var chatted_today: Dictionary = {}  # home_id -> bool, resets each day
+signal trust_gained(home_id: String, level: int, source: String)
+
+func trust_for(home_id: String) -> int:
+	return int(trust_by_home.get(home_id, 0))
+
+func trust_hearts(home_id: String) -> String:
+	var level := mini(trust_for(home_id), 5)
+	return "♥".repeat(level) + "♡".repeat(5 - level)
+
+func gain_trust(home_id: String, amount: int = 1, source: String = "delivery") -> int:
+	if home_id == "" or amount <= 0:
+		return trust_for(home_id)
+	if source == "chat":
+		if chatted_today.get(home_id, false):
+			return trust_for(home_id)  # chatting counts once a day
+		chatted_today[home_id] = true
+	trust_by_home[home_id] = trust_for(home_id) + amount
+	trust += amount
+	trust_gained.emit(home_id, trust_for(home_id), source)
+	return trust_for(home_id)
+
+func journal_text() -> String:
+	var lines: Array[String] = ["Village journal — trust"]
+	for home_id in HOME_IDS:
+		lines.append("%s (%s): %s" % [resident_name(home_id), home_name(home_id),
+			trust_hearts(home_id)])
+	return "\n".join(lines)
 var total_delivered_ever: int = 0
 var garden_shortcut_open: bool = false
 var picked_up_today: bool = false
@@ -153,6 +183,7 @@ func start_day(day: int) -> void:
 		delivered[home_id] = false
 	parcels_in_satchel = 0
 	picked_up_today = false
+	chatted_today.clear()
 
 
 func can_pick_up() -> bool:
@@ -177,7 +208,7 @@ func deliver(home_id: String) -> bool:
 		return false
 	delivered[home_id] = true
 	parcels_in_satchel -= 1
-	trust += 1
+	gain_trust(home_id, 1, "delivery")
 	total_delivered_ever += 1
 	# Open the gate before the signals fire: listeners read this flag.
 	var opened_gate := false
@@ -222,6 +253,8 @@ func resident_name(home_id: String) -> String:
 
 func reset_game() -> void:
 	trust = 0
+	trust_by_home.clear()
+	chatted_today.clear()
 	total_delivered_ever = 0
 	garden_shortcut_open = false
 	start_day(1)
@@ -233,6 +266,7 @@ func state_dict() -> Dictionary:
 		"delivered": delivered.duplicate(),
 		"todays_targets": todays_targets.duplicate(),
 		"trust": trust,
+		"trust_by_home": trust_by_home.duplicate(),
 		"total_delivered_ever": total_delivered_ever,
 		"garden_shortcut_open": garden_shortcut_open,
 		"picked_up_today": picked_up_today,
@@ -244,6 +278,16 @@ func state_dict() -> Dictionary:
 func load_state_dict(state: Dictionary) -> void:
 	parcels_in_satchel = int(state.get("parcels_in_satchel", 0))
 	trust = int(state.get("trust", 0))
+	trust_by_home.clear()
+	var saved_trust: Dictionary = state.get("trust_by_home", {})
+	for home_id in saved_trust.keys():
+		if HOME_IDS.has(str(home_id)):
+			trust_by_home[str(home_id)] = int(saved_trust[home_id])
+	if trust_by_home.is_empty() and trust > 0:
+		# Old save with only a village total: share it round the homes.
+		for i in trust:
+			var home_id: String = HOME_IDS[i % HOME_IDS.size()]
+			trust_by_home[home_id] = trust_for(home_id) + 1
 	total_delivered_ever = int(state.get("total_delivered_ever", trust))
 	garden_shortcut_open = bool(state.get("garden_shortcut_open", false))
 	picked_up_today = bool(state.get("picked_up_today", parcels_in_satchel > 0))

@@ -80,6 +80,7 @@ var _sorting_panel: Control
 var _sorting_box: VBoxContainer
 var _sorting_selected: String = ""
 var _sorting_hole_buttons: Dictionary = {}
+var _journal_label: Label
 var _hop_cooldown: float = 0.0
 var delivery_fx_count: int = 0
 
@@ -383,6 +384,8 @@ func restart_day() -> void:
 func _set_paused(paused: bool) -> void:
 	if paused and state == GameState.PLAYING:
 		state = GameState.PAUSED
+		if _journal_label:
+			_journal_label.text = delivery_manager.journal_text()
 		_show_panel(_pause_panel, true)
 		bike.set("controls_enabled", false)
 		day_cycle.set("paused", true)
@@ -507,6 +510,10 @@ func _interact() -> void:
 
 func _open_dialogue(person_id: String) -> void:
 	_dialogue_open = true
+	# Chatting builds that resident's trust, once a day (MUD-189).
+	var home_id: String = delivery_manager.ResidentDataScript.home_for_person(person_id)
+	if home_id != "":
+		delivery_manager.gain_trust(home_id, 1, "chat")
 	_dialogue_name.text = dialogue.person_name(person_id)
 	_dialogue_text.text = dialogue.next_line(person_id, delivery_manager.garden_shortcut_open)
 	_show_panel(_dialogue_panel, true)
@@ -1255,6 +1262,7 @@ func _build_pause() -> void:
 	_mute_check.add_theme_color_override("font_color", Color(0.32, 0.27, 0.22))
 	_mute_check.toggled.connect(func(on: bool) -> void: audio.set_muted(on))
 	volume_row.add_child(_mute_check)
+	_journal_label = _make_label(box, "", 16, Color(0.32, 0.27, 0.22))
 	var sorting_check := CheckBox.new()
 	sorting_check.text = "Sorting mini-game each morning"
 	sorting_check.button_pressed = sorting_enabled
@@ -1516,7 +1524,7 @@ func _autotest_tick() -> void:
 			_teleport_bike(Vector3(-30, 0, 30))
 			_autotest_check(load_game(), "load game")
 			_autotest_check(day_cycle.day == saved_day, "load restores the day")
-			_autotest_check(delivery_manager.trust == 3, "load restores trust")
+			_autotest_check(delivery_manager.trust >= 3 and delivery_manager.trust_for("rose_cottage") >= 1, "load restores trust")
 			_autotest_check(season_manager.current_season == SeasonManagerScript.Season.WINTER,
 				"load restores winter")
 			_autotest_check(bike.global_position.distance_to(Vector3(5, 0, 5)) < 1.5,
@@ -1618,6 +1626,18 @@ func _autotest_tick() -> void:
 				and delivery_manager.targets_for_day(7).has("rose_cottage")
 				and delivery_manager.targets_for_day(4).has("orchard_cottage"),
 				"rounds deterministic per day, story deliveries always included")
+			# MUD-189: per-resident trust.
+			var before: int = delivery_manager.trust_for("rose_cottage")
+			delivery_manager.gain_trust("rose_cottage", 1, "quest")
+			delivery_manager.chatted_today.clear()
+			var chat_level: int = delivery_manager.gain_trust("rose_cottage", 1, "chat")
+			var chat_again: int = delivery_manager.gain_trust("rose_cottage", 1, "chat")
+			_autotest_check(chat_level == before + 2 and chat_again == chat_level
+				and delivery_manager.trust_hearts("rose_cottage").contains("♥")
+				and delivery_manager.journal_text().contains("Mabel"),
+				"per-resident trust: quest+chat gains, chat once a day, hearts/journal")
+			_autotest_check(delivery_manager.state_dict().has("trust_by_home"),
+				"per-resident trust is saved")
 			# Ray from the post office door into the building must be blocked;
 			# a ray across the open green must be clear.
 			var blocked := float(bike.call("camera_clearance_frac",
