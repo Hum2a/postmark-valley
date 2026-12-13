@@ -1828,9 +1828,9 @@ func _autotest_tick() -> void:
 			_autotest_check(surface_at(Vector3(-26, 0, 6)) == "mud", "spring flood margin is mud")
 			season_manager.set_season(SeasonManagerScript.Season.SUMMER)
 			# MUD-179: homes/residents/dialogue come from data files.
-			_autotest_check(delivery_manager.HOME_IDS.size() == 5
+			_autotest_check(delivery_manager.HOME_IDS.size() >= 12
 				and delivery_manager.HOME_IDS[0] == "rose_cottage",
-				"resident data loads 5 homes in order")
+				"resident data loads homes in order")
 			_autotest_check(delivery_manager.home_name("rose_cottage") == "Rose Cottage"
 				and delivery_manager.resident_name("hilltop_cottage") == "Old Tom",
 				"home and resident names come from data")
@@ -2240,6 +2240,14 @@ func _autotest_bike_regressions() -> void:
 		"bike regression: hill rises %.3f m, progress %.3f m, lowest Y %.3f m (expected rise 3.9–5.2 m, 27–48 m forward, Y >= -0.25 m)" % [
 			hill["hill_rise"], hill["hill_progress"], hill["hill_low"]])
 	if not _autotest_failed:
+		_autotest_check(delivery_manager.HOME_IDS.size() >= 12,
+			"12-15 deliverable addresses (%d)" % delivery_manager.HOME_IDS.size())
+		_autotest_check(village["delivery_points"].size() == delivery_manager.HOME_IDS.size(),
+			"every address has a door delivery point")
+		_autotest_check(village["npcs"].size() >= 11,
+			"new residents in-world and talkable (%d)" % village["npcs"].size())
+		_autotest_check(dialogue.next_line("ada", false).length() > 10,
+			"new resident dialogue loads from data")
 		print("AUTOTEST PASS — full game loop verified (%d checks, %.0f fps in this run)" % [
 			_autotest_count, Engine.get_frames_per_second()])
 		get_tree().quit(0)

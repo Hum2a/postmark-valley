@@ -1,0 +1,33 @@
+{
+  "order": 11,
+  "home_id": "harbour_view",
+  "home_name": "Harbour View",
+  "resident_name": "Moss",
+  "person_id": "moss",
+  "placeholder_name": true,
+  "dialogue": {
+    "name": "Moss",
+    "lines": [
+      "No harbour here, but the pond does its best.",
+      "Ducks judge my gardening. Fairly, I admit."
+    ],
+    "gate_line": "Word travels fast \u2014 Mabel's gate, eh?"
+  },
+  "story_days": [
+    7
+  ],
+  "schedule": [
+    {
+      "from_hour": 8,
+      "place": "home"
+    },
+    {
+      "from_hour": 12,
+      "place": "green"
+    },
+    {
+      "from_hour": 16,
+      "place": "home"
+    }
+  ]
+}

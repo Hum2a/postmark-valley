@@ -1,0 +1,33 @@
+{
+  "order": 13,
+  "home_id": "westfield_cottage",
+  "home_name": "Westfield Cottage",
+  "resident_name": "Emrys",
+  "person_id": "emrys",
+  "placeholder_name": true,
+  "dialogue": {
+    "name": "Emrys",
+    "lines": [
+      "Westfield wind could post a letter by itself.",
+      "New corner of the valley, glad you're finding us."
+    ],
+    "gate_line": "Word travels fast \u2014 Mabel's gate, eh?"
+  },
+  "story_days": [
+    7
+  ],
+  "schedule": [
+    {
+      "from_hour": 8,
+      "place": "home"
+    },
+    {
+      "from_hour": 12,
+      "place": "green"
+    },
+    {
+      "from_hour": 16,
+      "place": "home"
+    }
+  ]
+}

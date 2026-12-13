@@ -1,0 +1,33 @@
+{
+  "order": 10,
+  "home_id": "foxglove_cottage",
+  "home_name": "Foxglove Cottage",
+  "resident_name": "Ivy",
+  "person_id": "ivy",
+  "placeholder_name": true,
+  "dialogue": {
+    "name": "Ivy",
+    "lines": [
+      "Foxgloves by the door, bees by the dozen. Mind both.",
+      "I pressed a stamp in my notebook. First delivery!"
+    ],
+    "gate_line": "Word travels fast \u2014 Mabel's gate, eh?"
+  },
+  "story_days": [
+    6
+  ],
+  "schedule": [
+    {
+      "from_hour": 8,
+      "place": "home"
+    },
+    {
+      "from_hour": 12,
+      "place": "green"
+    },
+    {
+      "from_hour": 16,
+      "place": "home"
+    }
+  ]
+}

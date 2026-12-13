@@ -1,0 +1,33 @@
+{
+  "order": 7,
+  "home_id": "lantern_house",
+  "home_name": "Lantern House",
+  "resident_name": "Felix",
+  "person_id": "felix",
+  "placeholder_name": true,
+  "dialogue": {
+    "name": "Felix",
+    "lines": [
+      "I keep a lantern lit for late rounds. Force of habit.",
+      "Mind the puddles by my gate, they hide ambitions."
+    ],
+    "gate_line": "Word travels fast \u2014 Mabel's gate, eh?"
+  },
+  "story_days": [
+    3
+  ],
+  "schedule": [
+    {
+      "from_hour": 8,
+      "place": "home"
+    },
+    {
+      "from_hour": 12,
+      "place": "green"
+    },
+    {
+      "from_hour": 16,
+      "place": "home"
+    }
+  ]
+}
