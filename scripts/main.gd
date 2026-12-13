@@ -1886,6 +1886,10 @@ func _autotest_tick() -> void:
 				"trust unlocks paints; menu cycle recolours the bike")
 			_autotest_check(cosmetics.state_dict()["selected"].has("paint"),
 				"selected cosmetics are saved")
+			# MUD-202: art direction sheet with our own screenshots.
+			_autotest_check(FileAccess.file_exists("res://docs/art-direction.md")
+				and FileAccess.file_exists("res://docs/images/winter-pond.jpg"),
+				"art direction sheet and season screenshots exist")
 			# Ray from the post office door into the building must be blocked;
 			# a ray across the open green must be clear.
 			var blocked := float(bike.call("camera_clearance_frac",
