@@ -1316,6 +1316,16 @@ func _autotest_tick() -> void:
 			season_manager.set_season(SeasonManagerScript.Season.SUMMER)
 			_autotest_check((village["flowers"][0] as Node3D).visible, "flowers return in summer")
 		11:
+			# Ray from the post office door into the building must be blocked;
+			# a ray across the open green must be clear.
+			var blocked := float(bike.call("camera_clearance_frac",
+				Vector3(0, 1.45, -11), Vector3(0, 2.3, -20)))
+			_autotest_check(blocked < 0.9,
+				"camera clearance sees the post office wall (frac %.2f)" % blocked)
+			var clear := float(bike.call("camera_clearance_frac",
+				Vector3(0, 1.45, 2), Vector3(0, 2.3, 9)))
+			_autotest_check(clear > 0.9,
+				"camera clearance is clear across the green (frac %.2f)" % clear)
 			bike.call("apply_camera_look", Vector2(200, 0))
 			_autotest_check(absf(float(bike.get("_cam_orbit_yaw"))) > 0.5,
 				"mouse look orbits the camera")
