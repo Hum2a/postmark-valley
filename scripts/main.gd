@@ -15,6 +15,7 @@ const DayCycleScript := preload("res://scripts/day_cycle.gd")
 const DialogueScript := preload("res://scripts/dialogue.gd")
 const VillageBuilderScript := preload("res://scripts/village_builder.gd")
 const AudioManagerScript := preload("res://scripts/audio_manager.gd")
+const UiTheme: Theme = preload("res://assets/ui/theme.tres")
 
 enum GameState { TITLE, PLAYING, PAUSED, SUMMARY }
 
@@ -813,16 +814,13 @@ func _update_bike_speed_multiplier() -> void:
 # --- HUD & menus -------------------------------------------------------------------
 
 func _style(bg: Color, radius: int = 12) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
+	# Variant of the theme panel (assets/ui/theme.tres) in another colour.
+	var s := UiTheme.get_stylebox("panel", "PanelContainer").duplicate() as StyleBoxFlat
 	s.bg_color = bg
 	s.corner_radius_top_left = radius
 	s.corner_radius_top_right = radius
 	s.corner_radius_bottom_left = radius
 	s.corner_radius_bottom_right = radius
-	s.content_margin_left = 16
-	s.content_margin_right = 16
-	s.content_margin_top = 10
-	s.content_margin_bottom = 10
 	return s
 
 
@@ -832,9 +830,6 @@ func _make_label(parent: Node, text: String, size: int,
 	label.text = text
 	label.add_theme_font_size_override("font_size", size)
 	label.add_theme_color_override("font_color", colour)
-	label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.55))
-	label.add_theme_constant_override("shadow_offset_x", 1)
-	label.add_theme_constant_override("shadow_offset_y", 2)
 	parent.add_child(label)
 	return label
 
@@ -843,11 +838,7 @@ func _make_button(parent: Control, text: String, callable: Callable) -> Button:
 	var button := Button.new()
 	button.text = text
 	button.custom_minimum_size = Vector2(300, 48)
-	button.add_theme_font_size_override("font_size", 21)
-	button.add_theme_stylebox_override("normal", _style(Color(0.72, 0.22, 0.2, 0.95)))
-	button.add_theme_stylebox_override("hover", _style(Color(0.85, 0.3, 0.26, 0.98)))
-	button.add_theme_stylebox_override("pressed", _style(Color(0.55, 0.16, 0.15, 0.98)))
-	button.add_theme_color_override("font_color", Color(1, 0.98, 0.94))
+	# Colours/styles come from assets/ui/theme.tres.
 	button.pressed.connect(func() -> void:
 		audio.play("click")
 		callable.call())
@@ -857,6 +848,7 @@ func _make_button(parent: Control, text: String, callable: Callable) -> Button:
 
 func _centre_card(title: String) -> VBoxContainer:
 	var dim := ColorRect.new()
+	dim.theme = UiTheme
 	dim.color = Color(0.08, 0.1, 0.16, 0.55)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_hud.add_child(dim)
@@ -881,6 +873,7 @@ func _setup_ui() -> void:
 	add_child(_hud)
 	# Status (top-left).
 	var status_panel := PanelContainer.new()
+	status_panel.theme = UiTheme
 	_status_panel = status_panel
 	status_panel.position = Vector2(14, 12)
 	status_panel.add_theme_stylebox_override("panel", _style(Color(0.12, 0.16, 0.24, 0.72)))
@@ -888,6 +881,7 @@ func _setup_ui() -> void:
 	_status_label = _make_label(status_panel, "", 17)
 	# Objective + compass (top-centre).
 	var objective_panel := PanelContainer.new()
+	objective_panel.theme = UiTheme
 	_objective_panel = objective_panel
 	objective_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	objective_panel.offset_left = -225
@@ -904,6 +898,7 @@ func _setup_ui() -> void:
 	_objective_label = _make_label(objective_row, "", 18)
 	# Toast + prompt + controls hint.
 	_toast_label = _make_label(_hud, "", 23, Color(1.0, 0.95, 0.8))
+	_toast_label.theme = UiTheme
 	_toast_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_toast_label.offset_left = -420
 	_toast_label.offset_right = 420
@@ -911,6 +906,7 @@ func _setup_ui() -> void:
 	_toast_label.custom_minimum_size = Vector2(840, 0)
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_prompt_label = _make_label(_hud, "", 24, Color(1.0, 0.9, 0.55))
+	_prompt_label.theme = UiTheme
 	_prompt_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_prompt_label.offset_left = -300
 	_prompt_label.offset_right = 300
@@ -921,11 +917,13 @@ func _setup_ui() -> void:
 		"W/S ride  •  A/D steer  •  Space brake  •  E interact  •  B bell  •  R post office  •  Esc pause",
 		16, Color(1, 1, 1, 0.85))
 	_hint_label = hint
+	hint.theme = UiTheme
 	hint.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	hint.offset_left = 14
 	hint.offset_top = -34
 	# Dialogue box.
 	var dialogue_dim := PanelContainer.new()
+	dialogue_dim.theme = UiTheme
 	dialogue_dim.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	dialogue_dim.offset_left = -380
 	dialogue_dim.offset_right = 380
@@ -1170,6 +1168,10 @@ func _autotest_tick() -> void:
 				and absf(AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Music"))
 					- linear_to_db(0.5)) < 0.1, "per-bus volume applies to Music bus")
 			audio.set_bus_volume("Music", 0.55)
+			_autotest_check(UiTheme != null
+				and UiTheme.get_stylebox("normal", "Button") != null
+				and (_title_panel as Control).theme == UiTheme,
+				"UI theme resource applied to title/HUD")
 		1:
 			_teleport_bike(village["pickup_point"])
 			_interact()
