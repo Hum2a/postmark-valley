@@ -22,7 +22,7 @@ const SURFACE_SOUND: Dictionary = {
 	"ice": {"smooth": 0.45, "gain": 0.12, "seed": 16},
 }
 const SOUND_BUS: Dictionary = {"bell": "SFX", "pickup": "SFX", "deliver": "UI",
-	"complete": "UI", "click": "UI", "gate": "SFX", "thud": "SFX", "brake": "SFX", "music": "Music"}
+	"complete": "UI", "click": "UI", "ui_hover": "UI", "ui_select": "UI", "ui_back": "UI", "ui_open": "UI", "ui_page": "UI", "delivery_jingle": "UI", "gate": "SFX", "thud": "SFX", "brake": "SFX", "music": "Music"}
 var bus_volumes: Dictionary = BUS_DEFAULTS.duplicate()
 var _ui_players: Array[AudioStreamPlayer] = []
 var _voice_players: Array[AudioStreamPlayer] = []
@@ -31,6 +31,7 @@ var _freewheel_player: AudioStreamPlayer
 var _chain_player: AudioStreamPlayer
 var _bike_surface: String = ""
 var _brake_cooldown: float = 0.0
+var _hover_cooldown_msec: int = 0
 var _ambience_players: Dictionary = {}
 var ambience_targets: Dictionary = {}  # layer -> 0..1, for tests/UI
 
@@ -50,7 +51,13 @@ func _ready() -> void:
 	_streams["pickup"] = _melody([523.25, 659.25], 0.11, 0.4)
 	_streams["deliver"] = _melody([659.25, 783.99, 1046.5], 0.13, 0.42)
 	_streams["complete"] = _melody([523.25, 659.25, 783.99, 1046.5, 1318.5], 0.16, 0.42)
-	_streams["click"] = _tone([880.0], 0.07, 0.25, 18.0)
+	_streams["ui_hover"] = _tone([1320.0], 0.05, 0.10, 24.0)
+	_streams["ui_select"] = _melody([880.0, 1174.66], 0.07, 0.22)
+	_streams["ui_back"] = _melody([783.99, 587.33], 0.08, 0.20)
+	_streams["ui_open"] = _melody([659.25, 880.0], 0.09, 0.20)
+	_streams["ui_page"] = _noise_loop(0.22, 0.35, 0.20, 31)
+	_streams["delivery_jingle"] = _melody([783.99, 987.77, 1174.66, 1567.98], 0.11, 0.30)
+	_streams["click"] = _streams["ui_select"]
 	_streams["gate"] = _melody([392.0, 523.25, 659.25], 0.18, 0.38)
 	_streams["thud"] = _tone([90.0, 60.0], 0.18, 0.5, 14.0)
 	_streams["brake"] = _tone([2400.0, 3100.0], 0.45, 0.16, 4.0)
@@ -221,6 +228,11 @@ func start_music() -> void:
 func play(sound_name: String) -> void:
 	if muted or not _streams.has(sound_name):
 		return
+	if sound_name == "ui_hover":
+		var now := Time.get_ticks_msec()
+		if now - _hover_cooldown_msec < 70:
+			return
+		_hover_cooldown_msec = now
 	var bus_name: String = SOUND_BUS.get(sound_name, "SFX")
 	var pool: Array = _ui_players if bus_name == "UI" else \
 		(_voice_players if bus_name == "Voice" else _sfx_players)
