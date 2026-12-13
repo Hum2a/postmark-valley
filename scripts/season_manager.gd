@@ -10,6 +10,12 @@ enum Season { SPRING, SUMMER, AUTUMN, WINTER }
 enum RouteState { OPEN, SLOW, BLOCKED }
 
 const SEASON_NAMES: Array[String] = ["Spring", "Summer", "Autumn", "Winter"]
+# Story-week schedule as data (MUD-185): day -> season, index 0 = Day 1.
+# This is Humza's MUD-183 example mapping (Spring 1-2, Summer 3-4,
+# Autumn 5-6, Winter 7 — a magical year in a week). Change this one line
+# when he decides; nothing else needs to move.
+const DAY_SEASONS: Array[int] = [Season.SPRING, Season.SPRING, Season.SUMMER,
+	Season.SUMMER, Season.AUTUMN, Season.AUTUMN, Season.WINTER]
 const ROUTE_NAMES: Array[String] = ["riverside_path", "pond_crossing", "hill_path"]
 
 var current_season: int = Season.SPRING
@@ -73,3 +79,14 @@ func describe_routes() -> String:
 		var word: String = ["open", "slow", "BLOCKED"][state]
 		lines.append("%s: %s" % [route, word])
 	return "\n".join(lines)
+
+func season_for_day(day: int) -> int:
+	return DAY_SEASONS[clampi(day - 1, 0, DAY_SEASONS.size() - 1)]
+
+# Called overnight between days; returns true if the season actually turned.
+func apply_schedule_for_day(day: int) -> bool:
+	var scheduled := season_for_day(day)
+	if scheduled == current_season:
+		return false
+	set_season(scheduled)
+	return true
