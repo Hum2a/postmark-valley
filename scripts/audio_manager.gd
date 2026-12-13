@@ -31,6 +31,8 @@ var _freewheel_player: AudioStreamPlayer
 var _chain_player: AudioStreamPlayer
 var _bike_surface: String = ""
 var _brake_cooldown: float = 0.0
+var _ambience_players: Dictionary = {}
+var ambience_targets: Dictionary = {}  # layer -> 0..1, for tests/UI
 
 var _music_player: AudioStreamPlayer
 var _music_player_b: AudioStreamPlayer
@@ -54,6 +56,11 @@ func _ready() -> void:
 	_streams["brake"] = _tone([2400.0, 3100.0], 0.45, 0.16, 4.0)
 	_streams["freewheel"] = _tick_loop(18, 0.10)
 	_streams["chain"] = _noise_loop(1.6, 0.55, 0.16, 41)
+	_streams["amb_birds"] = _chirp_loop(8.0, 7, 2400.0, 0.10, 21)
+	_streams["amb_insects"] = _chirp_loop(6.0, 42, 5200.0, 0.045, 22)
+	_streams["amb_river"] = _noise_loop(3.0, 0.62, 0.30, 23)
+	_streams["amb_wind"] = _noise_loop(4.0, 0.97, 0.55, 24)
+	_streams["amb_rain"] = _noise_loop(2.5, 0.18, 0.20, 25)
 	for surface in SURFACE_SOUND:
 		var cfg: Dictionary = SURFACE_SOUND[surface]
 		_streams["tyre_" + surface] = _noise_loop(2.0, cfg["smooth"],
@@ -75,6 +82,14 @@ func _ready() -> void:
 		loop_p.volume_db = -80.0
 		add_child(loop_p)
 		set(pair[1], loop_p)
+	for layer in ["birds", "river", "wind", "rain", "insects"]:
+		var amb_p := AudioStreamPlayer.new()
+		amb_p.bus = "Ambience"
+		amb_p.stream = _streams["amb_" + layer]
+		amb_p.volume_db = -80.0
+		add_child(amb_p)
+		_ambience_players[layer] = amb_p
+		ambience_targets[layer] = 0.0
 	_freewheel_player.stream = _streams["freewheel"]
 	_chain_player.stream = _streams["chain"]
 	for i in 6:
@@ -216,6 +231,27 @@ func play(sound_name: String) -> void:
 			p.volume_db = 0.0
 			p.play()
 			return
+
+
+func update_ambience(season: int, hour: float, pos: Vector3) -> void:
+	# season: 0 spring, 1 summer, 2 autumn, 3 winter.
+	var day := clampf(sin((hour - 6.0) / 12.0 * PI), 0.0, 1.0)
+	var night := clampf(1.0 - day * 2.2, 0.0, 1.0)
+	ambience_targets["birds"] = day * [0.85, 1.0, 0.35, 0.0][season]
+	ambience_targets["insects"] = night * [0.25, 1.0, 0.4, 0.0][season]
+	ambience_targets["rain"] = 0.55 if season == 0 else 0.0
+	ambience_targets["wind"] = [0.35, 0.25, 0.6, 0.5][season]
+	var river_dist := absf(pos.x + 32.0)
+	ambience_targets["river"] = clampf(1.0 - river_dist / 34.0, 0.08, 1.0) \
+		* (0.35 if season == 3 else 1.0)
+	for layer in _ambience_players:
+		var player: AudioStreamPlayer = _ambience_players[layer]
+		var target: float = ambience_targets[layer]
+		if target > 0.02 and not player.playing and not muted:
+			player.play()
+		player.volume_db = -80.0 if muted or target <= 0.02 \
+			else lerpf(player.volume_db if player.volume_db > -79.0 else -42.0,
+				lerpf(-34.0, -13.0, target), 0.04)
 
 
 func update_bike_audio(speed: float, pedalling: bool, braking: bool,
@@ -387,6 +423,26 @@ func _melody(notes: Array, note_seconds: float, gain: float) -> AudioStreamWAV:
 			var env := exp(-5.0 * t)
 			samples[i] += (sin(TAU * freq * t) + 0.35 * sin(TAU * freq * 2.0 * t)) * env * gain * 0.75
 	return _wav(samples)
+
+
+func _chirp_loop(seconds: float, chirps: int, base_freq: float,
+		gain: float, seed_value: int) -> AudioStreamWAV:
+	var count := int(seconds * SAMPLE_RATE)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value * 104729
+	for c in chirps:
+		var start := int(rng.randf() * (seconds - 0.4) * SAMPLE_RATE)
+		var length := int(rng.randf_range(0.08, 0.22) * SAMPLE_RATE)
+		var f0 := base_freq * rng.randf_range(0.85, 1.2)
+		var sweep := rng.randf_range(-0.25, 0.35)
+		for i in length:
+			var t := float(i) / SAMPLE_RATE
+			var env := sin(PI * float(i) / float(length))
+			var freq := f0 * (1.0 + sweep * float(i) / float(length))
+			samples[(start + i) % count] += sin(TAU * freq * t) * env * gain
+	return _wav(samples, true)
 
 
 func _noise_loop(seconds: float, smoothing: float, gain: float,

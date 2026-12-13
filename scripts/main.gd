@@ -634,6 +634,7 @@ func _process(delta: float) -> void:
 	_elapsed += delta
 	_update_sky_and_lamps(delta)
 	audio.set_daypart(day_cycle.time_of_day)
+	audio.update_ambience(season_manager.current_season, day_cycle.time_of_day, bike.global_position)
 	if state == GameState.PLAYING:
 		audio.update_bike_audio(bike.speed,
 			Input.is_action_pressed("pedal_forward"),
@@ -1224,6 +1225,18 @@ func _autotest_tick() -> void:
 			_autotest_check(surface_at(Vector3(0, 0, 4)) == "road"
 				and surface_at(Vector3(18, 0, -20)) == "grass",
 				"surface heuristic: path is road, field is grass")
+			audio.update_ambience(1, 12.0, Vector3(0, 0, 0))
+			_autotest_check(audio.ambience_targets["birds"] > 0.8
+				and audio.ambience_targets["insects"] < 0.1,
+				"summer noon: birds up, insects down")
+			audio.update_ambience(1, 23.0, Vector3(-32, 0, 18))
+			_autotest_check(audio.ambience_targets["insects"] > 0.8
+				and audio.ambience_targets["river"] > 0.9,
+				"summer night at bridge: insects and river up")
+			audio.update_ambience(3, 12.0, Vector3(30, 0, 0))
+			_autotest_check(audio.ambience_targets["birds"] == 0.0
+				and audio.ambience_targets["river"] < 0.2,
+				"winter far from river: no birds, river quiet")
 		1:
 			_teleport_bike(village["pickup_point"])
 			_interact()
