@@ -350,6 +350,11 @@ func _add_wheel(pos: Vector3, parent: Node3D) -> void:
 	wheel.rotation.y = PI / 2.0
 	wheel.material_override = _mat(Color(0.14, 0.14, 0.16))
 	hub.add_child(wheel)
+	# Pale mark on the tyre (from e89277c): a plain dark wheel looks the
+	# same spun around its axle, so this is what makes the spin readable.
+	var mark := _add_box(hub, Vector3(0.1, 0.12, 0.16), Vector3(0, WHEEL_RADIUS - 0.02, 0),
+		Color(0.85, 0.85, 0.82))
+	mark.name = "TyreMark"
 	for i in 6:
 		var spoke := _add_box(hub, Vector3(0.022, WHEEL_RADIUS * 1.82, 0.022), Vector3.ZERO,
 			Color(0.8, 0.82, 0.86))
@@ -487,12 +492,13 @@ func _physics_process(delta: float) -> void:
 	# Pressed into a wall is the exception. Bonking a cottage scrubs speed to
 	# zero, and with no steering at zero you can never peel off the door.
 	var steer_scale := 0.0
-	var jammed := is_on_wall() and absf(steer) > 0.1
+	# Crawl only while actually pedalling off the wall (e89277c): A/D alone
+	# must not drive the bike, and Space must still be able to stop it.
+	var jammed := is_on_wall() and absf(steer) > 0.1 and absf(pedal) > 0.0 and not braking
 	if jammed:
 		steer_scale = maxf(low_speed_turn, clampf(absf(speed) / turn_full_lock_speed, 0.0, 1.0))
 		if absf(speed) < 2.2:
-			var crawl_sign := -1.0 if (pedal < 0.0 or speed < -0.2) else 1.0
-			speed = 2.2 * crawl_sign
+			speed = 2.2 if pedal > 0.0 else -2.2
 	elif absf(speed) > 0.35:
 		steer_scale = clampf(absf(speed) / turn_full_lock_speed, low_speed_turn, 1.0)
 	var steer_amount: float = steer * deg_to_rad(turn_rate_degrees) * steer_scale * delta
