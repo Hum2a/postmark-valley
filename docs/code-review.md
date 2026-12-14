@@ -16,7 +16,11 @@ save), data files, build scripts. Autotest green throughout (209 checks).
 
 ## Findings filed as issues
 - **#268** — 4 ObjectDB instances leaked at exit on every autotest run.
-  Probably harmless, but "probably" isn't a beta standard; identify them.
+  Identified with `--verbose`: the music and wind `AudioStreamWAV` loops
+  plus their two `AudioStreamPlaybackWAV`s — both players were still
+  playing when the tree was freed. Fixed by stopping every player and
+  clearing streams in `AudioManager._exit_tree`; autotest now exits with
+  no leak warning (209 checks).
 - **#269** — Hartleys/Wrens have dialogue/schedules (#15) but no NPC
   bodies in the village cast, so their chats are unreachable in game.
 - **#270** — `data/story_beats.json` placeholder toasts disagree with the

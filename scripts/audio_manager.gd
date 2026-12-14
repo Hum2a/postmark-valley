@@ -65,6 +65,19 @@ func _ready() -> void:
 	_apply_volume()
 
 
+func _exit_tree() -> void:
+	# Stop every player before teardown (#268). The music and wind loops
+	# play forever, and a player still playing when the tree is freed keeps
+	# its AudioStreamPlayback (and the stream it references) alive past
+	# ObjectDB cleanup — exactly the 4 leaked instances (2 streams +
+	# 2 playbacks) the autotest used to report at exit.
+	for p in [_music_player, _wind_player] + _sfx_players + _ui_players + _voice_players:
+		if p:
+			p.stop()
+			p.stream = null
+	_streams.clear()
+
+
 func set_wind(amount: float) -> void:
 	# Wind noise follows speed: silent in the village, a soft rush flat-out.
 	wind_amount = clampf(amount, 0.0, 1.0)
