@@ -1,0 +1,436 @@
+# HUD, menus, panels, sorting UI and toasts (MUD-178 split from main.gd).
+# Holds a weak reference to the Main node (`g`) and drives its UI state;
+# behaviour is unchanged from when this code lived in main.gd.
+extends RefCounted
+
+const SaveSystemScript = preload("res://scripts/save_system.gd")
+
+# Mirrors Main.GameState (kept in sync; MUD-197 owns the real enum).
+const GameState = {"TITLE": 0, "PLAYING": 1, "PAUSED": 2, "SUMMARY": 3}
+
+var _g_ref: WeakRef
+var g:
+	get:
+		return _g_ref.get_ref()
+
+
+func _init(game: Node) -> void:
+	_g_ref = weakref(game)
+
+
+func _show_panel(panel: Control, show: bool, animate: bool = true) -> void:
+	if panel == null:
+		return
+	if g._panel_tweens.has(panel):
+		var old = g._panel_tweens[panel] as Tween
+		if old and old.is_valid():
+			old.kill()
+	if show:
+		panel.visible = true
+		if animate and not g._autotest:
+			panel.modulate = Color(1, 1, 1, 0)
+			panel.scale = Vector2(0.985, 0.985)
+			panel.pivot_offset = panel.size * 0.5
+			var tween = g.create_tween().set_parallel(true)
+			tween.tween_property(panel, "modulate:a", 1.0, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			tween.tween_property(panel, "scale", Vector2.ONE, 0.34).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			g._panel_tweens[panel] = tween
+		else:
+			panel.modulate = Color.WHITE
+			panel.scale = Vector2.ONE
+	else:
+		if animate and panel.visible and not g._autotest:
+			var tween = g.create_tween().set_parallel(true)
+			tween.tween_property(panel, "modulate:a", 0.0, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+			tween.tween_property(panel, "scale", Vector2(0.99, 0.99), 0.18)
+			tween.chain().tween_callback(func() -> void:
+				panel.visible = false
+				panel.modulate = Color.WHITE
+				panel.scale = Vector2.ONE)
+			g._panel_tweens[panel] = tween
+		else:
+			panel.visible = false
+			panel.modulate = Color.WHITE
+			panel.scale = Vector2.ONE
+
+
+func _style(bg: Color, radius: int = 12) -> StyleBoxFlat:
+	var s = StyleBoxFlat.new()
+	s.bg_color = bg
+	s.corner_radius_top_left = radius
+	s.corner_radius_top_right = radius
+	s.corner_radius_bottom_left = radius
+	s.corner_radius_bottom_right = radius
+	s.content_margin_left = 16
+	s.content_margin_right = 16
+	s.content_margin_top = 10
+	s.content_margin_bottom = 10
+	return s
+
+
+func _make_label(parent: Node, text: String, size: int,
+		colour: Color = Color(1, 0.98, 0.94)) -> Label:
+	var label = Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", size)
+	label.add_theme_color_override("font_color", colour)
+	label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.55))
+	label.add_theme_constant_override("shadow_offset_x", 1)
+	label.add_theme_constant_override("shadow_offset_y", 2)
+	parent.add_child(label)
+	return label
+
+
+func _make_button(parent: Control, text: String, callable: Callable) -> Button:
+	var button = Button.new()
+	button.text = text
+	button.custom_minimum_size = Vector2(300, 48)
+	button.add_theme_font_size_override("font_size", 21)
+	button.add_theme_stylebox_override("normal", _style(Color(0.72, 0.22, 0.2, 0.95)))
+	button.add_theme_stylebox_override("hover", _style(Color(0.85, 0.3, 0.26, 0.98)))
+	button.add_theme_stylebox_override("pressed", _style(Color(0.55, 0.16, 0.15, 0.98)))
+	button.add_theme_color_override("font_color", Color(1, 0.98, 0.94))
+	button.pressed.connect(func() -> void:
+		g.audio.play("click")
+		callable.call())
+	parent.add_child(button)
+	return button
+
+
+func _centre_card(title: String) -> VBoxContainer:
+	var dim = ColorRect.new()
+	dim.color = Color(0.08, 0.1, 0.16, 0.55)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	g._hud.add_child(dim)
+	var centre = CenterContainer.new()
+	centre.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.add_child(centre)
+	var panel = PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", _style(Color(0.98, 0.95, 0.88, 0.97), 18))
+	centre.add_child(panel)
+	var box = VBoxContainer.new()
+	box.add_theme_constant_override("separation", 12)
+	panel.add_child(box)
+	var heading = _make_label(box, title, 40, Color(0.45, 0.16, 0.14))
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	dim.visible = false
+	dim.set_meta("box", box)
+	return box
+
+
+func _setup_ui() -> void:
+	g._hud = CanvasLayer.new()
+	g.add_child(g._hud)
+	# Status (top-left).
+	var status_panel = PanelContainer.new()
+	g._status_panel = status_panel
+	status_panel.position = Vector2(14, 12)
+	status_panel.add_theme_stylebox_override("panel", _style(Color(0.12, 0.16, 0.24, 0.72)))
+	g._hud.add_child(status_panel)
+	g._status_label = _make_label(status_panel, "", 17)
+	# Objective + compass (top-centre).
+	var objective_panel = PanelContainer.new()
+	g._objective_panel = objective_panel
+	objective_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	objective_panel.offset_left = -225
+	objective_panel.offset_right = 225
+	objective_panel.offset_top = 12
+	objective_panel.custom_minimum_size = Vector2(450, 0)
+	objective_panel.add_theme_stylebox_override("panel", _style(Color(0.12, 0.16, 0.24, 0.72)))
+	g._hud.add_child(objective_panel)
+	var objective_row = HBoxContainer.new()
+	objective_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	objective_panel.add_child(objective_row)
+	g._compass_label = _make_label(objective_row, "▲", 24, Color(1.0, 0.82, 0.35))
+	g._compass_label.pivot_offset = Vector2(12, 16)
+	g._objective_label = _make_label(objective_row, "", 18)
+	# Toast + prompt + controls hint.
+	g._toast_label = _make_label(g._hud, "", 23, Color(1.0, 0.95, 0.8))
+	g._toast_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	g._toast_label.offset_left = -420
+	g._toast_label.offset_right = 420
+	g._toast_label.offset_top = 72
+	g._toast_label.custom_minimum_size = Vector2(840, 0)
+	g._toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	g._autosave_icon = _make_label(g._hud, "↻", 22, Color(1.0, 0.95, 0.8))
+	g._autosave_icon.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	g._autosave_icon.offset_left = -190
+	g._autosave_icon.offset_right = -162
+	g._autosave_icon.offset_top = 10
+	g._autosave_icon.pivot_offset = Vector2(14, 14)
+	g._autosave_icon.visible = false
+	g._autosave_label = _make_label(g._hud, "Autosaving…", 18, Color(1.0, 0.95, 0.8))
+	g._autosave_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	g._autosave_label.offset_left = -190
+	g._autosave_label.offset_right = -14
+	g._autosave_label.offset_top = 12
+	g._autosave_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	g._autosave_label.pivot_offset = Vector2(12, 12)
+	g._autosave_label.visible = false
+	g._prompt_label = _make_label(g._hud, "", 24, Color(1.0, 0.9, 0.55))
+	g._prompt_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	g._prompt_label.offset_left = -300
+	g._prompt_label.offset_right = 300
+	g._prompt_label.offset_top = -118
+	g._prompt_label.custom_minimum_size = Vector2(600, 0)
+	g._prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var hint = _make_label(g._hud,
+		"W/S ride  •  A/D steer  •  Space brake  •  E interact  •  B bell  •  R post office  •  Esc pause",
+		16, Color(1, 1, 1, 0.85))
+	g._hint_label = hint
+	hint.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	hint.offset_left = 14
+	hint.offset_top = -34
+	# Dialogue box.
+	var dialogue_dim = PanelContainer.new()
+	dialogue_dim.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	dialogue_dim.offset_left = -380
+	dialogue_dim.offset_right = 380
+	dialogue_dim.offset_top = -215
+	dialogue_dim.offset_bottom = -55
+	dialogue_dim.custom_minimum_size = Vector2(760, 0)
+	dialogue_dim.add_theme_stylebox_override("panel", _style(Color(0.98, 0.95, 0.88, 0.97), 16))
+	g._hud.add_child(dialogue_dim)
+	var dialogue_box = VBoxContainer.new()
+	dialogue_dim.add_child(dialogue_box)
+	g._dialogue_name = _make_label(dialogue_box, "", 22, Color(0.45, 0.16, 0.14))
+	g._dialogue_text = _make_label(dialogue_box, "", 24, Color(0.2, 0.17, 0.14))
+	g._dialogue_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var dialogue_hint = _make_label(dialogue_box, "E — close", 15, Color(0.45, 0.4, 0.35))
+	dialogue_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	g._dialogue_panel = dialogue_dim
+	g._dialogue_panel.visible = false
+	_build_title()
+	_build_pause()
+	_build_summary()
+	_build_sorting()
+
+
+func _build_sorting() -> void:
+	var box = _centre_card("Sort Today's Mail")
+	g._sorting_panel = box.get_parent().get_parent().get_parent()
+	g._sorting_box = VBoxContainer.new()
+	g._sorting_box.add_theme_constant_override("separation", 10)
+	box.add_child(g._sorting_box)
+
+
+func _maybe_open_sorting() -> void:
+	if g.sorting_enabled and not g.sorting_done_today and not g._autotest \
+			and not g.delivery_manager.picked_up_today and g.state == GameState.PLAYING:
+		_open_sorting()
+
+
+func _open_sorting() -> void:
+	g._sorting.setup(g.delivery_manager.todays_targets, g.delivery_manager.todays_mail)
+	g._sorting_selected = ""
+	g.bike.set("controls_enabled", false)
+	g.day_cycle.set("paused", true)
+	_refresh_sorting_ui()
+	_show_panel(g._sorting_panel, true)
+
+
+func _close_sorting() -> void:
+	g.sorting_done_today = true
+	_show_panel(g._sorting_panel, false)
+	if g.state == GameState.PLAYING:
+		g.bike.set("controls_enabled", true)
+		g.day_cycle.set("paused", false)
+	_toast("Mail sorted! Pick up the satchel when you're ready.")
+	g._refresh_markers()
+
+
+func _try_sort(home_id: String, hole: String) -> void:
+	if g._sorting.sort_item(home_id, hole):
+		g.audio.play("pickup")
+		g._sorting_selected = ""
+		if g._sorting.is_complete():
+			_close_sorting()
+			return
+	else:
+		_toast("Not that pigeonhole — no rush, try another.")
+	_refresh_sorting_ui()
+
+
+func _refresh_sorting_ui() -> void:
+	for child in g._sorting_box.get_children():
+		child.queue_free()
+	g._sorting_hole_buttons.clear()
+	var hint = _make_label(g._sorting_box,
+		"Drag (or tap) each letter to its pigeonhole. %s. Never timed." % g._sorting.progress_text(),
+		17, Color(0.32, 0.27, 0.22))
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	for item in g._sorting.items:
+		if item["sorted"]:
+			continue
+		var home_id: String = item["home_id"]
+		var letter = _make_button(g._sorting_box,
+			"%s for %s" % [g.delivery_manager.mail_display(home_id),
+				g.delivery_manager.home_name(home_id)],
+			func() -> void: g._sorting_selected = home_id)
+		# Drag support: press, drag over a pigeonhole, release to drop.
+		letter.button_down.connect(func() -> void: g._sorting_selected = home_id)
+		letter.button_up.connect(func() -> void:
+			var mouse = g.get_viewport().get_mouse_position()
+			for hole in g._sorting_hole_buttons.keys():
+				if (g._sorting_hole_buttons[hole] as Button).get_global_rect().has_point(mouse):
+					_try_sort(home_id, hole)
+					return)
+	for home_id in g.delivery_manager.todays_targets:
+		var hole: String = home_id
+		var hole_button = _make_button(g._sorting_box,
+			"▤ %s pigeonhole" % g.delivery_manager.home_name(hole),
+			func() -> void:
+				if g._sorting_selected != "":
+					_try_sort(g._sorting_selected, hole))
+		g._sorting_hole_buttons[hole] = hole_button
+	_make_button(g._sorting_box, "Auto-sort for me", func() -> void:
+		g._sorting.auto_sort()
+		_close_sorting())
+	_make_button(g._sorting_box, "Skip sorting today", func() -> void:
+		g._sorting.skip()
+		_close_sorting())
+
+
+func _build_title() -> void:
+	var box = _centre_card("Postmark Valley")
+	g._title_panel = box.get_parent().get_parent().get_parent()
+	var sub = _make_label(box, "A cosy village postman game.\nRide the round, deliver the parcels,\nwatch the seasons change the routes.",
+		20, Color(0.32, 0.27, 0.22))
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_make_button(box, "Start new game", func() -> void: g.new_game())
+	g._continue_button = _make_button(box, "Continue", func() -> void: g.continue_game())
+	g._continue_button.visible = g.SaveSystemScript.any_save_exists()
+	for slot in range(1, g.SaveSystemScript.SLOT_COUNT + 1):
+		var meta: Dictionary = g.SaveSystemScript.slot_metadata(slot)
+		if not meta.is_empty():
+			var captured = slot
+			_make_button(box, "Continue slot %d — Day %d" % [slot, int(meta.get("day", 1))],
+				func() -> void:
+					g.current_slot = captured
+					g.continue_game())
+	var controls = _make_label(box,
+		"W/S or arrow keys ride  •  A/D steer  •  Space brake\nE interact  •  B bell  •  R back on the road  •  Esc pause  •  M mute\nController: stick steer  •  RT pedal  •  LT brake  •  A interact  •  X bell",
+		16, Color(0.45, 0.4, 0.35))
+	controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	g._title_panel.visible = true
+
+
+func _build_pause() -> void:
+	var box = _centre_card("Paused")
+	g._pause_panel = box.get_parent().get_parent().get_parent()
+	_make_button(box, "Resume", func() -> void: g._set_paused(false))
+	_make_button(box, "Save game", func() -> void:
+		if g.save_game():
+			_toast("Game saved."))
+	_make_button(box, "Load game", func() -> void:
+		if g.load_game():
+			g._set_paused(false)
+			_toast("Game loaded."))
+	for slot in range(1, g.SaveSystemScript.SLOT_COUNT + 1):
+		var captured = slot
+		_make_button(box, "Save to slot %d" % slot, func() -> void:
+			if g.save_game(captured):
+				_toast("Saved to slot %d." % captured))
+	_make_button(box, "Restart today", func() -> void: g.restart_day())
+	var season_button = _make_button(box, "Change season (test)", func() -> void:
+		g.season_manager.cycle_season()
+		_toast("Season: %s" % g.season_manager.season_name()))
+	# Season cycling is a debug tool only; players get the story schedule.
+	season_button.visible = OS.is_debug_build()
+	_make_button(box, "Advance time 2 hours", func() -> void:
+		g.day_cycle.advance_hours(2.0)
+		_toast("Time: %s" % g.day_cycle.time_string()))
+	var volume_row = HBoxContainer.new()
+	box.add_child(volume_row)
+	_make_label(volume_row, "Volume", 18, Color(0.32, 0.27, 0.22))
+	g._volume_slider = HSlider.new()
+	g._volume_slider.min_value = 0.0
+	g._volume_slider.max_value = 1.0
+	g._volume_slider.step = 0.05
+	g._volume_slider.custom_minimum_size = Vector2(210, 36)
+	g._volume_slider.value_changed.connect(func(value: float) -> void: g.audio.set_volume(value))
+	volume_row.add_child(g._volume_slider)
+	g._mute_check = CheckBox.new()
+	g._mute_check.text = "Mute"
+	g._mute_check.add_theme_font_size_override("font_size", 18)
+	g._mute_check.add_theme_color_override("font_color", Color(0.32, 0.27, 0.22))
+	g._mute_check.toggled.connect(func(on: bool) -> void: g.audio.set_muted(on))
+	volume_row.add_child(g._mute_check)
+	g._journal_label = _make_label(box, "", 16, Color(0.32, 0.27, 0.22))
+	for kind in ["paint", "bell", "basket"]:
+		var captured_kind: String = kind
+		_make_button(box, "Bike %s: change" % kind, func() -> void:
+			var entry: Dictionary = g.cosmetics.cycle(captured_kind,
+				g.delivery_manager.trust_by_home)
+			if not entry.is_empty():
+				g._apply_cosmetics()
+				_toast("Bike %s: %s" % [captured_kind, str(entry.get("name", ""))]))
+	var sorting_check = CheckBox.new()
+	sorting_check.text = "Sorting mini-game each morning"
+	sorting_check.button_pressed = g.sorting_enabled
+	sorting_check.add_theme_font_size_override("font_size", 18)
+	sorting_check.add_theme_color_override("font_color", Color(0.32, 0.27, 0.22))
+	sorting_check.toggled.connect(func(on: bool) -> void:
+		g.sorting_enabled = on
+		if not on:
+			g.sorting_done_today = true)
+	box.add_child(sorting_check)
+	_make_button(box, "Quit to title", func() -> void:
+		_show_panel(g._pause_panel, false, false)
+		g.state = GameState.TITLE
+		g.bike.set("controls_enabled", false)
+		g.day_cycle.set("paused", true)
+		g._continue_button.visible = g.SaveSystemScript.any_save_exists()
+		_show_panel(g._title_panel, true))
+	_sync_audio_controls()
+
+
+func _build_summary() -> void:
+	var box = _centre_card("Round Complete")
+	g._summary_panel = box.get_parent().get_parent().get_parent()
+	g._summary_label = _make_label(box, "", 21, Color(0.32, 0.27, 0.22))
+	g._summary_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_make_button(box, "Start next day", func() -> void: g.start_next_day())
+
+
+func _sync_audio_controls() -> void:
+	if g._volume_slider:
+		g._volume_slider.set_value_no_signal(g.audio.volume)
+	if g._mute_check:
+		g._mute_check.set_pressed_no_signal(g.audio.muted)
+
+
+func _toast(text: String) -> void:
+	g._toast_label.text = text
+	g._toast_label.modulate.a = 0.0
+	g._toast_timer = 4.5
+
+
+func _update_hud() -> void:
+	var hud_visible = g.state == GameState.PLAYING
+	g._status_panel.visible = hud_visible
+	g._objective_panel.visible = hud_visible
+	g._hint_label.visible = hud_visible
+	g._status_label.text = "%s  •  %s  •  %s\n%s  •  Delivered: %d/%d\nTrust: %d  •  %s km/h" % [
+		g.day_cycle.calendar_text(), g.day_cycle.time_string(), g.season_manager.season_name(),
+		g.delivery_manager.satchel_summary(), g.delivery_manager.delivered_count(),
+		g.delivery_manager.parcels_total(), g.delivery_manager.trust,
+		str(int(round(g.bike.call("speed_kmh"))))]
+	var request_line: String = g.requests.hud_text()
+	if request_line != "":
+		g._status_label.text += "\n" + request_line
+	var obj = g.objective()
+	var target_pos: Vector3 = obj["position"]
+	var dist = g.bike.global_position.distance_to(target_pos)
+	g._objective_label.text = "  %s  (%dm)" % [obj["text"], int(round(dist))]
+	var to_target = target_pos - g.bike.global_position
+	to_target.y = 0.0
+	if to_target.length() > 0.5:
+		var local: Vector3 = g.bike.global_transform.basis.inverse() * to_target.normalized()
+		g._compass_label.rotation = atan2(local.x, -local.z)
+	if g.state == GameState.PLAYING and not g._dialogue_open:
+		var target = g._nearest_interactable()
+		g._prompt_label.text = target.get("prompt", "")
+		g._prompt_label.modulate.a = 0.82 + sin(g._elapsed * 4.0) * 0.18
+	else:
+		g._prompt_label.text = ""
