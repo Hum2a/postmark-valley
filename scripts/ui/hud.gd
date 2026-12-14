@@ -6,7 +6,7 @@ extends RefCounted
 const SaveSystemScript = preload("res://scripts/save_system.gd")
 
 # Mirrors Main.GameState (kept in sync; MUD-197 owns the real enum).
-const GameState = {"TITLE": 0, "PLAYING": 1, "PAUSED": 2, "SUMMARY": 3}
+const GameState = {"TITLE": 0, "PLAYING": 1, "PAUSED": 2, "SUMMARY": 3, "CUTSCENE": 4, "ENDING": 5, "FREE_ROAM": 6}
 
 var _g_ref: WeakRef
 var g:
@@ -232,7 +232,7 @@ func _open_sorting() -> void:
 func _close_sorting() -> void:
 	g.sorting_done_today = true
 	_show_panel(g._sorting_panel, false)
-	if g.state == GameState.PLAYING:
+	if g.is_riding():
 		g.bike.set("controls_enabled", true)
 		g.day_cycle.set("paused", false)
 	_toast("Mail sorted! Pick up the satchel when you're ready.")
@@ -377,7 +377,7 @@ func _build_pause() -> void:
 	box.add_child(sorting_check)
 	_make_button(box, "Quit to title", func() -> void:
 		_show_panel(g._pause_panel, false, false)
-		g.state = GameState.TITLE
+		g.set_state(GameState.TITLE)
 		g.bike.set("controls_enabled", false)
 		g.day_cycle.set("paused", true)
 		g._continue_button.visible = g.SaveSystemScript.any_save_exists()
@@ -407,7 +407,7 @@ func _toast(text: String) -> void:
 
 
 func _update_hud() -> void:
-	var hud_visible = g.state == GameState.PLAYING
+	var hud_visible = g.is_riding() or g.state == GameState.CUTSCENE
 	g._status_panel.visible = hud_visible
 	g._objective_panel.visible = hud_visible
 	g._hint_label.visible = hud_visible
@@ -428,7 +428,7 @@ func _update_hud() -> void:
 	if to_target.length() > 0.5:
 		var local: Vector3 = g.bike.global_transform.basis.inverse() * to_target.normalized()
 		g._compass_label.rotation = atan2(local.x, -local.z)
-	if g.state == GameState.PLAYING and not g._dialogue_open:
+	if g.is_riding() and not g._dialogue_open:
 		var target = g._nearest_interactable()
 		g._prompt_label.text = target.get("prompt", "")
 		g._prompt_label.modulate.a = 0.82 + sin(g._elapsed * 4.0) * 0.18

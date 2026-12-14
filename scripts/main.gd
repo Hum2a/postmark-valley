@@ -26,7 +26,25 @@ const HudScript := preload("res://scripts/ui/hud.gd")
 const WorldPresentationScript := preload("res://scripts/systems/world_presentation.gd")
 const MainAutotestScript := preload("res://scripts/tests/main_autotest.gd")
 
-enum GameState { TITLE, PLAYING, PAUSED, SUMMARY }
+# Game modes (MUD-197). CUTSCENE = dialogue/story moments (input is
+# restricted so nothing leaks through), ENDING = the final-day summary,
+# FREE_ROAM = riding after the ending with no round to finish.
+enum GameState { TITLE, PLAYING, PAUSED, SUMMARY, CUTSCENE, ENDING, FREE_ROAM }
+
+# Allowed moves between modes. Anything not listed is refused (and warned
+# about) by set_state(), so a stray call can't strand the player.
+const STATE_TRANSITIONS: Dictionary = {
+	GameState.TITLE: [GameState.PLAYING],
+	GameState.PLAYING: [GameState.PAUSED, GameState.SUMMARY, GameState.CUTSCENE,
+		GameState.ENDING, GameState.TITLE],
+	GameState.PAUSED: [GameState.PLAYING, GameState.FREE_ROAM, GameState.TITLE],
+	GameState.SUMMARY: [GameState.PLAYING, GameState.ENDING, GameState.FREE_ROAM,
+		GameState.TITLE],
+	GameState.CUTSCENE: [GameState.PLAYING, GameState.FREE_ROAM, GameState.PAUSED],
+	GameState.ENDING: [GameState.FREE_ROAM, GameState.PLAYING, GameState.TITLE],
+	GameState.FREE_ROAM: [GameState.PAUSED, GameState.CUTSCENE, GameState.TITLE,
+		GameState.PLAYING],
+}
 
 var season_manager: Node
 var delivery_manager: Node
@@ -47,6 +65,24 @@ var _lamp_amount: float = 0.0
 var _gate_velocity: float = 0.0
 var _panel_tweens: Dictionary = {}
 var state: int = GameState.TITLE
+var _state_before_cutscene: int = GameState.PLAYING
+
+
+func can_transition(to_state: int) -> bool:
+	return to_state == state or STATE_TRANSITIONS.get(state, []).has(to_state)
+
+
+func set_state(to_state: int) -> bool:
+	if not can_transition(to_state):
+		push_warning("Refused game state change %d -> %d" % [state, to_state])
+		return false
+	state = to_state
+	return true
+
+
+# Riding modes share HUD, prompts, pickups and headlamp behaviour.
+func is_riding() -> bool:
+	return state == GameState.PLAYING or state == GameState.FREE_ROAM
 
 var _hud: CanvasLayer
 var _status_panel: PanelContainer
@@ -291,16 +327,30 @@ func _input(event: InputEvent) -> void:
 		GameState.PAUSED:
 			if event.is_action_pressed("pause_game"):
 				_set_paused(false)
-		GameState.SUMMARY:
+		GameState.SUMMARY, GameState.ENDING:
 			if event.is_action_pressed("interact"):
 				start_next_day()
+		GameState.CUTSCENE:
+			# Only advancing/closing the moment is allowed: no bell, save,
+			# respawn or pause leaking through a cutscene.
+			if event.is_action_pressed("interact"):
+				_interact()
+		GameState.FREE_ROAM:
+			if event.is_action_pressed("pause_game"):
+				_set_paused(true)
+			elif event.is_action_pressed("interact"):
+				_interact()
+			elif event.is_action_pressed("bell"):
+				bike.call("ring_bell")
+			elif event.is_action_pressed("respawn"):
+				_respawn()
 
 
 # --- game flow -----------------------------------------------------------------
 
 func start_game() -> void:
 	# New round from wherever the state currently is (title screen entry).
-	state = GameState.PLAYING
+	set_state(GameState.PLAYING)
 	_show_panel(_title_panel, false)
 	_show_panel(_pause_panel, false, false)
 	_show_panel(_summary_panel, false)
@@ -358,7 +408,7 @@ func start_next_day() -> void:
 	season_manager.apply_schedule_for_day(day_cycle.day)
 	delivery_manager.start_day(day_cycle.day)
 	_place_bike_at_spawn()
-	state = GameState.PLAYING
+	set_state(GameState.FREE_ROAM if free_roam else GameState.PLAYING)
 	_show_panel(_summary_panel, false)
 	bike.set("controls_enabled", true)
 	day_cycle.set("paused", false)
@@ -416,7 +466,7 @@ func credits_text() -> String:
 
 
 func _show_ending() -> void:
-	state = GameState.SUMMARY
+	set_state(GameState.ENDING)
 	bike.set("controls_enabled", false)
 	day_cycle.set("paused", true)
 	_summary_label.text = "Sunday evening — the final delivery.\n\nA whole magical year in one week.\n%d deliveries, village trust %d, %d stamps found.\n\nThe valley lights its windows for you, postman.\n\n%s\n\nPress on for free roam — no rounds, no clock, just the valley." % [
@@ -437,8 +487,9 @@ func restart_day() -> void:
 
 
 func _set_paused(paused: bool) -> void:
-	if paused and state == GameState.PLAYING:
-		state = GameState.PAUSED
+	if paused and is_riding():
+		_state_before_cutscene = state
+		set_state(GameState.PAUSED)
 		if _journal_label:
 			_journal_label.text = delivery_manager.journal_text() + "\n" + requests.journal_text() + "\n" + collectibles.album_summary()
 		_show_panel(_pause_panel, true)
@@ -447,7 +498,7 @@ func _set_paused(paused: bool) -> void:
 		_sync_audio_controls()
 		audio.play("click")
 	elif not paused and state == GameState.PAUSED:
-		state = GameState.PLAYING
+		set_state(GameState.FREE_ROAM if free_roam else GameState.PLAYING)
 		_show_panel(_pause_panel, false)
 		bike.set("controls_enabled", not _dialogue_open)
 		day_cycle.set("paused", false)
@@ -455,7 +506,7 @@ func _set_paused(paused: bool) -> void:
 
 
 func _show_summary() -> void:
-	state = GameState.SUMMARY
+	set_state(GameState.SUMMARY)
 	bike.set("controls_enabled", false)
 	day_cycle.set("paused", true)
 	var minutes := int((_elapsed - _round_started_at) / 60.0)
@@ -474,7 +525,7 @@ func _show_summary() -> void:
 
 func _record_safe_spot() -> void:
 	# Safe = on the ground, not pressed on a wall, inside the village.
-	if state != GameState.PLAYING or not bike.is_on_floor() or bike.is_on_wall():
+	if not is_riding() or not bike.is_on_floor() or bike.is_on_wall():
 		return
 	var pos: Vector3 = bike.global_position
 	if absf(pos.x) > 58.0 or absf(pos.z) > 58.0 or pos.y < -0.5:
@@ -692,7 +743,7 @@ func _refresh_stamp_visibility() -> void:
 
 
 func _check_stamp_pickups() -> void:
-	if state != GameState.PLAYING:
+	if not is_riding():
 		return
 	for entry in collectibles.STAMPS:
 		var stamp_id := str(entry["id"])
@@ -712,6 +763,8 @@ func villager_place(person_id: String) -> String:
 
 func _open_dialogue(person_id: String) -> void:
 	_dialogue_open = true
+	_state_before_cutscene = state
+	set_state(GameState.CUTSCENE)
 	# Chatting builds that resident's trust, once a day (MUD-189).
 	var home_id: String = delivery_manager.ResidentDataScript.home_for_person(person_id)
 	if home_id != "":
@@ -739,7 +792,9 @@ func _open_dialogue(person_id: String) -> void:
 func _close_dialogue() -> void:
 	_dialogue_open = false
 	_show_panel(_dialogue_panel, false)
-	if state == GameState.PLAYING:
+	if state == GameState.CUTSCENE:
+		set_state(_state_before_cutscene)
+	if is_riding():
 		bike.set("controls_enabled", true)
 
 
@@ -838,7 +893,7 @@ func _update_sky_and_lamps(delta: float = 1.0 / 60.0) -> void:
 
 func _process(delta: float) -> void:
 	_elapsed += delta
-	if state == GameState.PLAYING:
+	if is_riding():
 		_play_time += delta
 	_update_sky_and_lamps(delta)
 	_update_bike_speed_multiplier()
