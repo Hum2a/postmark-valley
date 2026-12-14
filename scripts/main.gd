@@ -183,10 +183,10 @@ func _ready() -> void:
 	delivery_manager.unlock_gained.connect(_on_unlock_gained)
 	requests.request_completed.connect(_on_request_completed)
 	requests.request_advanced.connect(func(_id: String, text: String) -> void:
-		_toast("Request: " + text))
+		_toast(tr("Request: ") + text))
 	collectibles.stamp_collected.connect(func(_id: String, stamp_name: String,
 			found: int, total: int) -> void:
-		_toast("★ Lost stamp found: %s (%d of %d)" % [stamp_name, found, total])
+		_toast(tr("★ Lost stamp found: %s (%d of %d)") % [stamp_name, found, total])
 		audio.play("deliver")
 		_refresh_stamp_visibility())
 	bike.bell_rung.connect(_on_bell)
@@ -302,7 +302,7 @@ func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("mute"):
 		var now_muted: bool = audio.toggle_muted()
 		_sync_audio_controls()
-		_toast("Sound off" if now_muted else "Sound on")
+		_toast(tr("Sound off") if now_muted else tr("Sound on"))
 		return
 	match state:
 		GameState.TITLE:
@@ -319,11 +319,11 @@ func _input(event: InputEvent) -> void:
 				_respawn()
 			elif event.is_action_pressed("save_game"):
 				if save_game():
-					_toast("Game saved.")
+					_toast(tr("Game saved."))
 					audio.play("click")
 			elif event.is_action_pressed("load_game"):
 				if load_game():
-					_toast("Game loaded.")
+					_toast(tr("Game loaded."))
 		GameState.PAUSED:
 			if event.is_action_pressed("pause_game"):
 				_set_paused(false)
@@ -360,7 +360,7 @@ func start_game() -> void:
 	audio.start_music()
 	audio.play("click")
 	_maybe_open_sorting()
-	_toast("%s — %s. Pick up today's parcels at the post office." % [
+	_toast(tr("%s — %s. Pick up today's parcels at the post office.") % [
 		day_cycle.calendar_text(), season_manager.season_name()])
 	_refresh_markers()
 
@@ -386,7 +386,7 @@ func new_game() -> void:
 func continue_game() -> void:
 	if load_game():
 		start_game()
-		_toast("Welcome back — day %d, %s." % [day_cycle.day, season_manager.season_name()])
+		_toast(tr("Welcome back — day %d, %s.") % [day_cycle.day, season_manager.season_name()])
 	else:
 		start_game()
 
@@ -400,7 +400,7 @@ func start_next_day() -> void:
 			_show_ending()
 			return
 		free_roam = true
-		_toast("Free roam — the valley is yours, postman.")
+		_toast(tr("Free roam — the valley is yours, postman."))
 	elif not free_roam:
 		day_cycle.day += 1
 	day_cycle.time_of_day = 8.0
@@ -418,8 +418,8 @@ func start_next_day() -> void:
 	audio.play("complete")
 	_maybe_open_sorting()
 	var beat := story_beat(day_cycle.day)
-	_toast(str(beat.get("toast", "%s — %s. New parcels are waiting at the post office." % [
-		day_cycle.calendar_text(), season_manager.season_name()])))
+	_toast(tr(str(beat.get("toast", tr("%s — %s. New parcels are waiting at the post office.") % [
+		day_cycle.calendar_text(), season_manager.season_name()]))))
 	_apply_season()
 	_refresh_markers()
 
@@ -455,21 +455,21 @@ func tutorial_hint() -> String:
 	if day_cycle.day != 1 or free_roam:
 		return ""
 	if delivery_manager.can_pick_up():
-		return "Tutorial: ride with W/S + A/D, steer to the post office, press %s to pick up parcels." % prompt_glyph()
+		return tr("Tutorial: ride with W/S + A/D, steer to the post office, press %s to pick up parcels.") % prompt_glyph()
 	if not delivery_manager.is_round_complete():
-		return "Tutorial: follow the compass arrow to each cottage, press %s at the door." % prompt_glyph()
-	return "Tutorial: round done — ride back to the post office to finish the day."
+		return tr("Tutorial: follow the compass arrow to each cottage, press %s at the door.") % prompt_glyph()
+	return tr("Tutorial: round done — ride back to the post office to finish the day.")
 
 
 func credits_text() -> String:
-	return "POSTMARK VALLEY\n\nA cosy delivery week by Humza and Turtwig.\nVillage, bike and residents built in Godot 4.\nMusic and sounds: original synthesis.\nThanks for riding the round."
+	return tr("POSTMARK VALLEY\n\nA cosy delivery week by Humza and Turtwig.\nVillage, bike and residents built in Godot 4.\nMusic and sounds: original synthesis.\nThanks for riding the round.")
 
 
 func _show_ending() -> void:
 	set_state(GameState.ENDING)
 	bike.set("controls_enabled", false)
 	day_cycle.set("paused", true)
-	_summary_label.text = "Sunday evening — the final delivery.\n\nA whole magical year in one week.\n%d deliveries, village trust %d, %d stamps found.\n\nThe valley lights its windows for you, postman.\n\n%s\n\nPress on for free roam — no rounds, no clock, just the valley." % [
+	_summary_label.text = tr("Sunday evening — the final delivery.\n\nA whole magical year in one week.\n%d deliveries, village trust %d, %d stamps found.\n\nThe valley lights its windows for you, postman.\n\n%s\n\nPress on for free roam — no rounds, no clock, just the valley.") % [
 		delivery_manager.total_delivered_ever, delivery_manager.trust,
 		collectibles.found(), credits_text()]
 	_show_panel(_summary_panel, true)
@@ -483,7 +483,7 @@ func restart_day() -> void:
 	_place_bike_at_spawn()
 	_set_paused(false)
 	_refresh_markers()
-	_toast("Day %d, fresh start. Parcels are at the post office." % day_cycle.day)
+	_toast(tr("Day %d, fresh start. Parcels are at the post office.") % day_cycle.day)
 
 
 func _set_paused(paused: bool) -> void:
@@ -511,10 +511,10 @@ func _show_summary() -> void:
 	day_cycle.set("paused", true)
 	var minutes := int((_elapsed - _round_started_at) / 60.0)
 	var seconds := int(_elapsed - _round_started_at) % 60
-	var tomorrow_text := "the ending" if day_cycle.is_final_day() else ", ".join(
+	var tomorrow_text := tr("the ending") if day_cycle.is_final_day() else ", ".join(
 		delivery_manager.targets_for_day(day_cycle.day + 1).map(
 			func(id: String) -> String: return delivery_manager.home_name(id)))
-	_summary_label.text = "%s complete! (%d day(s) left in the week)\n\nParcels delivered: %d\nRound time: %d:%02d\nFinished at: %s\nVillage trust: %d\nTotal deliveries: %d\n\nTomorrow: %s" % [
+	_summary_label.text = tr("%s complete! (%d day(s) left in the week)\n\nParcels delivered: %d\nRound time: %d:%02d\nFinished at: %s\nVillage trust: %d\nTotal deliveries: %d\n\nTomorrow: %s") % [
 		day_cycle.calendar_text(), day_cycle.days_left(), delivery_manager.delivered_count(), minutes, seconds,
 		day_cycle.time_string(), delivery_manager.trust,
 		delivery_manager.total_delivered_ever, tomorrow_text]
@@ -556,7 +556,7 @@ func _respawn() -> void:
 	var spot := nearest_safe_spot(bike.global_position)
 	if spot.is_empty():
 		_place_bike_at_spawn()
-		_toast("Back at the post office.")
+		_toast(tr("Back at the post office."))
 	else:
 		bike.global_position = (spot["pos"] as Vector3) + Vector3(0, 0.4, 0)
 		bike.rotation = Vector3(0, float(spot["yaw"]), 0)
@@ -564,7 +564,7 @@ func _respawn() -> void:
 		bike.velocity = Vector3.ZERO
 		bike.call("snap_camera_behind")  # also resets physics interpolation
 		bike.reset_physics_interpolation()
-		_toast("Back on the road.")
+		_toast(tr("Back on the road."))
 	audio.play("click")
 
 
@@ -573,10 +573,10 @@ func _respawn() -> void:
 func objective() -> Dictionary:
 	# {text, position} — the one thing the compass points at.
 	if delivery_manager.is_round_complete():
-		return {"text": "Round done! Return to the post office",
+		return {"text": tr("Round done! Return to the post office"),
 			"position": village["pickup_point"]}
 	if delivery_manager.can_pick_up():
-		return {"text": "Pick up %d parcels at the post office" % delivery_manager.parcels_total(),
+		return {"text": tr("Pick up %d parcels at the post office") % delivery_manager.parcels_total(),
 			"position": village["pickup_point"]}
 	var best_id := ""
 	var best_dist := INF
@@ -587,12 +587,12 @@ func objective() -> Dictionary:
 			best_dist = dist
 			best_id = home_id
 	if best_id != "":
-		return {"text": "Deliver %s to %s (%s) — %d left" % [
+		return {"text": tr("Deliver %s to %s (%s) — %d left") % [
 			delivery_manager.mail_display(best_id),
 			delivery_manager.home_name(best_id), delivery_manager.resident_name(best_id),
 			delivery_manager.remaining_targets().size()],
 			"position": village["delivery_points"][best_id]}
-	return {"text": "Explore the village", "position": village["pickup_point"]}
+	return {"text": tr("Explore the village"), "position": village["pickup_point"]}
 
 
 # Interaction v2 (MUD-192): gather every candidate in range, then choose by
@@ -607,8 +607,8 @@ func prompt_glyph(action: String = "interact") -> String:
 	# Input glyphs (#18): switch keyboard/controller prompts by last input.
 	var pad := _last_input_was_pad or Input.get_connected_joypads().size() > 0
 	if pad:
-		return {"interact": "Ⓐ", "bell": "Ⓧ", "pause": "☰", "brake": "LT"}.get(action, "Ⓐ")
-	return {"interact": "E", "bell": "B", "pause": "Esc", "brake": "Space"}.get(action, "E")
+		return {"interact": "Ⓐ", "bell": "Ⓧ", "pause": "☰", "brake": tr("LT")}.get(action, "Ⓐ")
+	return {"interact": "E", "bell": "B", "pause": tr("Esc"), "brake": tr("Space")}.get(action, "E")
 
 func choose_interactable(candidates: Array, pos: Vector3, forward: Vector3) -> Dictionary:
 	var best: Dictionary = {}
@@ -640,28 +640,28 @@ func _nearest_interactable() -> Dictionary:
 	if delivery_manager.can_pick_up():
 		if sorting_enabled and not sorting_done_today:
 			candidates.append({"kind": "sorting", "position": pickup,
-				"prompt": "%s — Sort today's mail at the post office" % glyph})
+				"prompt": tr("%s — Sort today's mail at the post office") % glyph})
 		else:
 			candidates.append({"kind": "pickup", "position": pickup,
-				"prompt": "%s — Pick up today's parcels at the post office" % glyph})
+				"prompt": tr("%s — Pick up today's parcels at the post office") % glyph})
 	elif delivery_manager.is_round_complete():
 		candidates.append({"kind": "return", "position": pickup,
-			"prompt": "%s — Finish the round at the post office" % glyph})
+			"prompt": tr("%s — Finish the round at the post office") % glyph})
 	for home_id in village["delivery_points"].keys():
 		var point: Vector3 = village["delivery_points"][home_id]
 		if delivery_manager.can_deliver(home_id):
 			candidates.append({"kind": "deliver", "id": home_id, "position": point,
-				"prompt": "%s — Deliver %s to %s" % [glyph,
+				"prompt": tr("%s — Deliver %s to %s") % [glyph,
 					delivery_manager.mail_display(home_id),
 					delivery_manager.home_name(home_id)]})
 		else:
 			candidates.append({"kind": "inspect", "id": home_id, "position": point,
-				"prompt": "%s — Inspect the %s post box" % [glyph,
+				"prompt": tr("%s — Inspect the %s post box") % [glyph,
 					delivery_manager.home_name(home_id)]})
 	for person_id in village["npcs"].keys():
 		var npc: Dictionary = village["npcs"][person_id]
 		candidates.append({"kind": "npc", "id": person_id, "position": npc["position"],
-			"prompt": "%s — Chat with %s" % [glyph, npc["name"]]})
+			"prompt": tr("%s — Chat with %s") % [glyph, npc["name"]]})
 	var forward: Vector3 = -bike.global_transform.basis.z
 	return choose_interactable(candidates, bike.global_position, forward)
 
@@ -679,7 +679,7 @@ func _interact() -> void:
 		"pickup":
 			if delivery_manager.pick_up_parcels():
 				audio.play("pickup")
-				_toast("Parcels collected! Follow the compass to each cottage.")
+				_toast(tr("Parcels collected! Follow the compass to each cottage."))
 		"return":
 			_show_summary()
 		"deliver":
@@ -687,26 +687,26 @@ func _interact() -> void:
 			if delivery_manager.deliver(home_id):
 				audio.play("deliver")
 				if delivery_manager.last_unlock_text != "":
-					_toast("Delivered to %s! %s." % [
+					_toast(tr("Delivered to %s! %s.") % [
 						delivery_manager.home_name(home_id),
 						delivery_manager.last_unlock_text])
 					delivery_manager.last_unlock_text = ""
 				_spawn_delivery_fx(home_id)
 				if delivery_manager.total_delivered_ever == 1:
-					_toast("Delivered to %s! Mabel has opened the garden gate for you." %
+					_toast(tr("Delivered to %s! Mabel has opened the garden gate for you.") %
 						delivery_manager.home_name(home_id))
 				elif delivery_manager.is_round_complete():
-					_toast("Last parcel delivered! Head back to the post office.")
+					_toast(tr("Last parcel delivered! Head back to the post office."))
 				else:
-					_toast("Delivered to %s. %d to go." % [
+					_toast(tr("Delivered to %s. %d to go.") % [
 						delivery_manager.home_name(home_id),
 						delivery_manager.remaining_targets().size()])
 		"npc":
 			_open_dialogue(target["id"])
 		"inspect":
-			_toast("The %s post box. %s" % [delivery_manager.home_name(target["id"]),
-				"No mail for them today." if not delivery_manager.todays_targets.has(target["id"])
-				else "Already delivered — nicely done."])
+			_toast(tr("The %s post box. %s") % [delivery_manager.home_name(target["id"]),
+				tr("No mail for them today.") if not delivery_manager.todays_targets.has(target["id"])
+				else tr("Already delivered — nicely done.")])
 	_refresh_markers()
 
 
@@ -813,7 +813,7 @@ func _on_request_completed(request_id: String, reward_text: String) -> void:
 	if reward.has("trust_home"):
 		delivery_manager.gain_trust(str(reward["trust_home"]),
 			int(reward.get("trust", 1)), "quest")
-	_toast("Request complete! " + reward_text)
+	_toast(tr("Request complete! ") + reward_text)
 	audio.play("complete")
 
 
@@ -856,7 +856,7 @@ func _on_bell() -> void:
 		if bike.global_position.distance_to(npc["position"]) < 10.0:
 			npc["wave_timer"] = 2.2
 			village["npcs"][person_id] = npc
-			_toast("%s waves at you." % npc["name"])
+			_toast(tr("%s waves at you.") % npc["name"])
 			break
 
 
@@ -934,7 +934,7 @@ func _process(delta: float) -> void:
 	if state == GameState.PLAYING and day_cycle.time_of_day >= 19.5 \
 			and _late_warned_day != day_cycle.day and not delivery_manager.is_round_complete():
 		_late_warned_day = day_cycle.day
-		_toast("Evening is drawing in — lamps are lit, take your time.")
+		_toast(tr("Evening is drawing in — lamps are lit, take your time."))
 	_check_stamp_pickups()
 	if state == GameState.PLAYING and bike.global_position.distance_to(Vector3(0, 0, 2)) < 7.5:
 		requests.handle_event({"type": "find", "place": "green"})
@@ -1099,7 +1099,7 @@ func load_game(slot: int = -1) -> bool:
 		current_slot = slot
 	var result: Dictionary = SaveSystemScript.read_slot(current_slot)
 	if not result.get("ok", false):
-		_toast(str(result.get("error", "No save file yet.")))
+		_toast(str(result.get("error", tr("No save file yet."))))
 		return false
 	var data: Dictionary = result["game"]
 	_play_time = float(data.get("play_time", result.get("metadata", {}).get("play_time", 0.0)))

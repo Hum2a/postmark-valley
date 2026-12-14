@@ -25,7 +25,7 @@ func next_line(person_id: String, gate_open: bool) -> String:
 		lines.append(person["gate_line"])
 	var i: int = int(_index.get(person_id, 0))
 	_index[person_id] = i + 1
-	return lines[i % lines.size()]
+	return tr(lines[i % lines.size()])
 
 
 func reset() -> void:
@@ -54,12 +54,17 @@ func next_line_ctx(person_id: String, ctx: Dictionary) -> String:
 		return "..."
 	for cond in person.get("conditional_lines", []):
 		if _condition_met(cond, ctx):
-			return str(cond.get("text", "..."))
+			return tr(str(cond.get("text", "...")))
 	return next_line(person_id, bool(ctx.get("gate_open", false)))
 
 
 func choice_for(person_id: String) -> Dictionary:
-	return PEOPLE.get(person_id, {}).get("choice", {})
+	var choice: Dictionary = PEOPLE.get(person_id, {}).get("choice", {}).duplicate(true)
+	if not choice.is_empty():
+		choice["prompt"] = tr(str(choice.get("prompt", "")))
+		choice["options"] = choice.get("options", []).map(func(o: String) -> String: return tr(o))
+		choice["replies"] = choice.get("replies", []).map(func(r: String) -> String: return tr(r))
+	return choice
 
 
 static func typewriter_text(full: String, elapsed: float, chars_per_second: float = 45.0) -> String:

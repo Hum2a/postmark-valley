@@ -159,7 +159,7 @@ func _setup_ui() -> void:
 	g._autosave_icon.offset_top = 10
 	g._autosave_icon.pivot_offset = Vector2(14, 14)
 	g._autosave_icon.visible = false
-	g._autosave_label = _make_label(g._hud, "Autosaving…", 18, Color(1.0, 0.95, 0.8))
+	g._autosave_label = _make_label(g._hud, tr("Autosaving…"), 18, Color(1.0, 0.95, 0.8))
 	g._autosave_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	g._autosave_label.offset_left = -190
 	g._autosave_label.offset_right = -14
@@ -175,7 +175,7 @@ func _setup_ui() -> void:
 	g._prompt_label.custom_minimum_size = Vector2(600, 0)
 	g._prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var hint = _make_label(g._hud,
-		"W/S ride  •  A/D steer  •  Space brake  •  E interact  •  B bell  •  R post office  •  Esc pause",
+		tr("W/S ride  •  A/D steer  •  Space brake  •  E interact  •  B bell  •  R post office  •  Esc pause"),
 		16, Color(1, 1, 1, 0.85))
 	g._hint_label = hint
 	hint.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
@@ -196,7 +196,7 @@ func _setup_ui() -> void:
 	g._dialogue_name = _make_label(dialogue_box, "", 22, Color(0.45, 0.16, 0.14))
 	g._dialogue_text = _make_label(dialogue_box, "", 24, Color(0.2, 0.17, 0.14))
 	g._dialogue_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var dialogue_hint = _make_label(dialogue_box, "E — close", 15, Color(0.45, 0.4, 0.35))
+	var dialogue_hint = _make_label(dialogue_box, tr("E — close"), 15, Color(0.45, 0.4, 0.35))
 	dialogue_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	g._dialogue_panel = dialogue_dim
 	g._dialogue_panel.visible = false
@@ -207,7 +207,7 @@ func _setup_ui() -> void:
 
 
 func _build_sorting() -> void:
-	var box = _centre_card("Sort Today's Mail")
+	var box = _centre_card(tr("Sort Today's Mail"))
 	g._sorting_panel = box.get_parent().get_parent().get_parent()
 	g._sorting_box = VBoxContainer.new()
 	g._sorting_box.add_theme_constant_override("separation", 10)
@@ -235,7 +235,7 @@ func _close_sorting() -> void:
 	if g.is_riding():
 		g.bike.set("controls_enabled", true)
 		g.day_cycle.set("paused", false)
-	_toast("Mail sorted! Pick up the satchel when you're ready.")
+	_toast(tr("Mail sorted! Pick up the satchel when you're ready."))
 	g._refresh_markers()
 
 
@@ -247,7 +247,7 @@ func _try_sort(home_id: String, hole: String) -> void:
 			_close_sorting()
 			return
 	else:
-		_toast("Not that pigeonhole — no rush, try another.")
+		_toast(tr("Not that pigeonhole — no rush, try another."))
 	_refresh_sorting_ui()
 
 
@@ -256,7 +256,7 @@ func _refresh_sorting_ui() -> void:
 		child.queue_free()
 	g._sorting_hole_buttons.clear()
 	var hint = _make_label(g._sorting_box,
-		"Drag (or tap) each letter to its pigeonhole. %s. Never timed." % g._sorting.progress_text(),
+		tr("Drag (or tap) each letter to its pigeonhole. %s. Never timed.") % g._sorting.progress_text(),
 		17, Color(0.32, 0.27, 0.22))
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for item in g._sorting.items:
@@ -264,7 +264,7 @@ func _refresh_sorting_ui() -> void:
 			continue
 		var home_id: String = item["home_id"]
 		var letter = _make_button(g._sorting_box,
-			"%s for %s" % [g.delivery_manager.mail_display(home_id),
+			tr("%s for %s") % [g.delivery_manager.mail_display(home_id),
 				g.delivery_manager.home_name(home_id)],
 			func() -> void: g._sorting_selected = home_id)
 		# Drag support: press, drag over a pigeonhole, release to drop.
@@ -278,71 +278,71 @@ func _refresh_sorting_ui() -> void:
 	for home_id in g.delivery_manager.todays_targets:
 		var hole: String = home_id
 		var hole_button = _make_button(g._sorting_box,
-			"▤ %s pigeonhole" % g.delivery_manager.home_name(hole),
+			tr("▤ %s pigeonhole") % g.delivery_manager.home_name(hole),
 			func() -> void:
 				if g._sorting_selected != "":
 					_try_sort(g._sorting_selected, hole))
 		g._sorting_hole_buttons[hole] = hole_button
-	_make_button(g._sorting_box, "Auto-sort for me", func() -> void:
+	_make_button(g._sorting_box, tr("Auto-sort for me"), func() -> void:
 		g._sorting.auto_sort()
 		_close_sorting())
-	_make_button(g._sorting_box, "Skip sorting today", func() -> void:
+	_make_button(g._sorting_box, tr("Skip sorting today"), func() -> void:
 		g._sorting.skip()
 		_close_sorting())
 
 
 func _build_title() -> void:
-	var box = _centre_card("Postmark Valley")
+	var box = _centre_card(tr("Postmark Valley"))
 	g._title_panel = box.get_parent().get_parent().get_parent()
-	var sub = _make_label(box, "A cosy village postman game.\nRide the round, deliver the parcels,\nwatch the seasons change the routes.",
+	var sub = _make_label(box, tr("A cosy village postman game.\nRide the round, deliver the parcels,\nwatch the seasons change the routes."),
 		20, Color(0.32, 0.27, 0.22))
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_make_button(box, "Start new game", func() -> void: g.new_game())
-	g._continue_button = _make_button(box, "Continue", func() -> void: g.continue_game())
+	_make_button(box, tr("Start new game"), func() -> void: g.new_game())
+	g._continue_button = _make_button(box, tr("Continue"), func() -> void: g.continue_game())
 	g._continue_button.visible = g.SaveSystemScript.any_save_exists()
 	for slot in range(1, g.SaveSystemScript.SLOT_COUNT + 1):
 		var meta: Dictionary = g.SaveSystemScript.slot_metadata(slot)
 		if not meta.is_empty():
 			var captured = slot
-			_make_button(box, "Continue slot %d — Day %d" % [slot, int(meta.get("day", 1))],
+			_make_button(box, tr("Continue slot %d — Day %d") % [slot, int(meta.get("day", 1))],
 				func() -> void:
 					g.current_slot = captured
 					g.continue_game())
 	var controls = _make_label(box,
-		"W/S or arrow keys ride  •  A/D steer  •  Space brake\nE interact  •  B bell  •  R back on the road  •  Esc pause  •  M mute\nController: stick steer  •  RT pedal  •  LT brake  •  A interact  •  X bell",
+		tr("W/S or arrow keys ride  •  A/D steer  •  Space brake\nE interact  •  B bell  •  R back on the road  •  Esc pause  •  M mute\nController: stick steer  •  RT pedal  •  LT brake  •  A interact  •  X bell"),
 		16, Color(0.45, 0.4, 0.35))
 	controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	g._title_panel.visible = true
 
 
 func _build_pause() -> void:
-	var box = _centre_card("Paused")
+	var box = _centre_card(tr("Paused"))
 	g._pause_panel = box.get_parent().get_parent().get_parent()
-	_make_button(box, "Resume", func() -> void: g._set_paused(false))
-	_make_button(box, "Save game", func() -> void:
+	_make_button(box, tr("Resume"), func() -> void: g._set_paused(false))
+	_make_button(box, tr("Save game"), func() -> void:
 		if g.save_game():
-			_toast("Game saved."))
-	_make_button(box, "Load game", func() -> void:
+			_toast(tr("Game saved.")))
+	_make_button(box, tr("Load game"), func() -> void:
 		if g.load_game():
 			g._set_paused(false)
-			_toast("Game loaded."))
+			_toast(tr("Game loaded.")))
 	for slot in range(1, g.SaveSystemScript.SLOT_COUNT + 1):
 		var captured = slot
-		_make_button(box, "Save to slot %d" % slot, func() -> void:
+		_make_button(box, tr("Save to slot %d") % slot, func() -> void:
 			if g.save_game(captured):
-				_toast("Saved to slot %d." % captured))
-	_make_button(box, "Restart today", func() -> void: g.restart_day())
-	var season_button = _make_button(box, "Change season (test)", func() -> void:
+				_toast(tr("Saved to slot %d.") % captured))
+	_make_button(box, tr("Restart today"), func() -> void: g.restart_day())
+	var season_button = _make_button(box, tr("Change season (test)"), func() -> void:
 		g.season_manager.cycle_season()
-		_toast("Season: %s" % g.season_manager.season_name()))
+		_toast(tr("Season: %s") % g.season_manager.season_name()))
 	# Season cycling is a debug tool only; players get the story schedule.
 	season_button.visible = OS.is_debug_build()
-	_make_button(box, "Advance time 2 hours", func() -> void:
+	_make_button(box, tr("Advance time 2 hours"), func() -> void:
 		g.day_cycle.advance_hours(2.0)
-		_toast("Time: %s" % g.day_cycle.time_string()))
+		_toast(tr("Time: %s") % g.day_cycle.time_string()))
 	var volume_row = HBoxContainer.new()
 	box.add_child(volume_row)
-	_make_label(volume_row, "Volume", 18, Color(0.32, 0.27, 0.22))
+	_make_label(volume_row, tr("Volume"), 18, Color(0.32, 0.27, 0.22))
 	g._volume_slider = HSlider.new()
 	g._volume_slider.min_value = 0.0
 	g._volume_slider.max_value = 1.0
@@ -351,7 +351,7 @@ func _build_pause() -> void:
 	g._volume_slider.value_changed.connect(func(value: float) -> void: g.audio.set_volume(value))
 	volume_row.add_child(g._volume_slider)
 	g._mute_check = CheckBox.new()
-	g._mute_check.text = "Mute"
+	g._mute_check.text = tr("Mute")
 	g._mute_check.add_theme_font_size_override("font_size", 18)
 	g._mute_check.add_theme_color_override("font_color", Color(0.32, 0.27, 0.22))
 	g._mute_check.toggled.connect(func(on: bool) -> void: g.audio.set_muted(on))
@@ -359,14 +359,14 @@ func _build_pause() -> void:
 	g._journal_label = _make_label(box, "", 16, Color(0.32, 0.27, 0.22))
 	for kind in ["paint", "bell", "basket"]:
 		var captured_kind: String = kind
-		_make_button(box, "Bike %s: change" % kind, func() -> void:
+		_make_button(box, tr("Bike %s: change") % kind, func() -> void:
 			var entry: Dictionary = g.cosmetics.cycle(captured_kind,
 				g.delivery_manager.trust_by_home)
 			if not entry.is_empty():
 				g._apply_cosmetics()
-				_toast("Bike %s: %s" % [captured_kind, str(entry.get("name", ""))]))
+				_toast(tr("Bike %s: %s") % [captured_kind, str(entry.get("name", ""))]))
 	var sorting_check = CheckBox.new()
-	sorting_check.text = "Sorting mini-game each morning"
+	sorting_check.text = tr("Sorting mini-game each morning")
 	sorting_check.button_pressed = g.sorting_enabled
 	sorting_check.add_theme_font_size_override("font_size", 18)
 	sorting_check.add_theme_color_override("font_color", Color(0.32, 0.27, 0.22))
@@ -375,7 +375,7 @@ func _build_pause() -> void:
 		if not on:
 			g.sorting_done_today = true)
 	box.add_child(sorting_check)
-	_make_button(box, "Quit to title", func() -> void:
+	_make_button(box, tr("Quit to title"), func() -> void:
 		_show_panel(g._pause_panel, false, false)
 		g.set_state(GameState.TITLE)
 		g.bike.set("controls_enabled", false)
@@ -386,11 +386,11 @@ func _build_pause() -> void:
 
 
 func _build_summary() -> void:
-	var box = _centre_card("Round Complete")
+	var box = _centre_card(tr("Round Complete"))
 	g._summary_panel = box.get_parent().get_parent().get_parent()
 	g._summary_label = _make_label(box, "", 21, Color(0.32, 0.27, 0.22))
 	g._summary_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_make_button(box, "Start next day", func() -> void: g.start_next_day())
+	_make_button(box, tr("Start next day"), func() -> void: g.start_next_day())
 
 
 func _sync_audio_controls() -> void:
@@ -411,7 +411,7 @@ func _update_hud() -> void:
 	g._status_panel.visible = hud_visible
 	g._objective_panel.visible = hud_visible
 	g._hint_label.visible = hud_visible
-	g._status_label.text = "%s  •  %s  •  %s\n%s  •  Delivered: %d/%d\nTrust: %d  •  %s km/h" % [
+	g._status_label.text = tr("%s  •  %s  •  %s\n%s  •  Delivered: %d/%d\nTrust: %d  •  %s km/h") % [
 		g.day_cycle.calendar_text(), g.day_cycle.time_string(), g.season_manager.season_name(),
 		g.delivery_manager.satchel_summary(), g.delivery_manager.delivered_count(),
 		g.delivery_manager.parcels_total(), g.delivery_manager.trust,
@@ -422,7 +422,7 @@ func _update_hud() -> void:
 	var obj = g.objective()
 	var target_pos: Vector3 = obj["position"]
 	var dist = g.bike.global_position.distance_to(target_pos)
-	g._objective_label.text = "  %s  (%dm)" % [obj["text"], int(round(dist))]
+	g._objective_label.text = tr("  %s  (%dm)") % [obj["text"], int(round(dist))]
 	var to_target = target_pos - g.bike.global_position
 	to_target.y = 0.0
 	if to_target.length() > 0.5:
