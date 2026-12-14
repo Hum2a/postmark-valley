@@ -762,6 +762,8 @@ func _update_camera(delta: float) -> void:
 	var follow := 1.0 - exp(-camera_follow_sharpness * clampf(delta, 0.0, 0.05))
 	var steer := Input.get_axis("steer_left", "steer_right") if controls_enabled else 0.0
 	var look_ahead := -steer * deg_to_rad(4.5) * clampf(absf(speed) / max_speed, 0.0, 1.0)
+	if reduce_motion:
+		look_ahead = 0.0  # #263: no speed/steer camera swing either
 	# Right stick orbits too (axes 2/3), with a small deadzone.
 	if controls_enabled:
 		var stick := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X),
@@ -782,7 +784,9 @@ func _update_camera(delta: float) -> void:
 func _apply_camera_pose(blend: float, delta: float = 1.0 / 60.0) -> void:
 	var t := clampf(absf(speed) / maxf(max_speed, 0.1), 0.0, 1.0)
 	# Smoothstep: FOV and pullback ease in, they don't pop at the first pedal.
-	var speed_feel := t * t * (3.0 - 2.0 * t)
+	# Reduce motion (#263) calms all of it: FOV, pullback and look-ahead
+	# stay at their standstill values however fast you ride.
+	var speed_feel := 0.0 if reduce_motion else t * t * (3.0 - 2.0 * t)
 	var dist := lerpf(camera_distance, camera_distance_at_speed, speed_feel)
 	var height := lerpf(camera_height, camera_height_at_speed, speed_feel)
 	var target := Vector3(0.0, height, dist)
