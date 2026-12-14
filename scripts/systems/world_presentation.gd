@@ -5,8 +5,6 @@ extends RefCounted
 const SeasonManagerScript = preload("res://scripts/season_manager.gd")
 const VillagerScheduleScript = preload("res://scripts/villager_schedule.gd")
 
-# Mirrors Main.GameState (kept in sync; MUD-197 owns the real enum).
-const GameState = {"TITLE": 0, "PLAYING": 1, "PAUSED": 2, "SUMMARY": 3}
 
 var _g_ref: WeakRef
 var g:
@@ -184,7 +182,7 @@ func _update_sky_and_lamps(delta: float = 1.0 / 60.0) -> void:
 	if g.village.has("fireflies"):
 		(g.village["fireflies"] as Node3D).visible = g._lamp_amount > 0.45 and \
 			g.season_manager.current_season != g.SeasonManagerScript.Season.WINTER
-	g.bike.call("set_headlamp", g._lamp_amount > 0.35 and g.state == GameState.PLAYING)
+	g.bike.call("set_headlamp", g._lamp_amount > 0.35 and g.is_riding())
 
 
 func _animate_world(delta: float) -> void:

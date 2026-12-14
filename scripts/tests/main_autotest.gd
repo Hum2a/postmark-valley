@@ -9,7 +9,7 @@ const SortingGameScript = preload("res://scripts/sorting_game.gd")
 const VillagerScheduleScript = preload("res://scripts/villager_schedule.gd")
 
 # Mirrors Main.GameState (kept in sync; MUD-197 owns the real enum).
-const GameState = {"TITLE": 0, "PLAYING": 1, "PAUSED": 2, "SUMMARY": 3}
+const GameState = {"TITLE": 0, "PLAYING": 1, "PAUSED": 2, "SUMMARY": 3, "CUTSCENE": 4, "ENDING": 5, "FREE_ROAM": 6}
 
 var _g_ref: WeakRef
 var g:
@@ -95,14 +95,19 @@ func _autotest_tick() -> void:
 			# Dialogue with Mabel opens and closes cleanly.
 			g._teleport_bike(g.village["npcs"]["mabel"]["position"] + Vector3(1.5, 0, 1.5))
 			g._interact()
-			_autotest_check(g._dialogue_open and not g.bike.controls_enabled, "chat opens and parks the bike")
+			_autotest_check(g._dialogue_open and not g.bike.controls_enabled and g.state == GameState.CUTSCENE, "chat opens in cutscene state and parks the bike")
 			g._interact()
-			_autotest_check(not g._dialogue_open and g.bike.controls_enabled, "chat closes and frees the bike")
+			_autotest_check(not g._dialogue_open and g.bike.controls_enabled and g.state == GameState.PLAYING, "chat closes back to playing and frees the bike")
 			# Pause and resume.
 			g._set_paused(true)
 			_autotest_check(g.state == GameState.PAUSED, "pause opens")
 			g._set_paused(false)
 			_autotest_check(g.state == GameState.PLAYING, "pause resumes")
+			# MUD-197: transition table refuses nonsense, allows story modes.
+			_autotest_check(g.can_transition(GameState.CUTSCENE), "playing can enter a cutscene")
+			_autotest_check(not g.can_transition(GameState.FREE_ROAM), "free roam only via the ending")
+			_autotest_check(not g.set_state(GameState.FREE_ROAM) and g.state == GameState.PLAYING,
+				"refused transition leaves the state alone")
 			# Smart respawn: nearest recorded safe spot, not the post office.
 			g._safe_spots.clear()
 			g._safe_spots.append({"pos": Vector3(10, 0, 10), "yaw": 0.5})
