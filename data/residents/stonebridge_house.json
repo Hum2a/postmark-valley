@@ -9,9 +9,37 @@
     "name": "Ruth",
     "lines": [
       "Stonebridge has stood a hundred years. Post still finds us.",
-      "I wave at every bell. Tradition now."
+      "I wave at every bell. Tradition now.",
+      "Bridge stones hold the sun till evening. Sit a while.",
+      "Waved at the bell. Tradition's tradition."
     ],
-    "gate_line": "Word travels fast \u2014 Mabel's gate, eh?"
+    "gate_line": "Word travels fast — Mabel's gate, eh?",
+    "conditional_lines": [
+      {
+        "season": "spring",
+        "text": "Flood marks on the pier. Bridge has seen worse."
+      },
+      {
+        "season": "summer",
+        "text": "Swallows under the arch. Mind you don't startle them."
+      },
+      {
+        "season": "autumn",
+        "text": "Mist on the water. Bridge looks twice its age, proudly."
+      },
+      {
+        "season": "winter",
+        "text": "Frost on the parapet. Gloves, postman. Gloves."
+      },
+      {
+        "min_trust": 2,
+        "text": "Bridge stories? Hundred years of them. Start anywhere."
+      },
+      {
+        "min_trust": 4,
+        "text": "Plaque's going up. Wording argued over, happily."
+      }
+    ]
   },
   "story_days": [
     7

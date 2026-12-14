@@ -3,6 +3,58 @@
   "home_id": "brook_cottage",
   "home_name": "Brook Cottage",
   "resident_name": "the Hartleys",
-  "person_id": "",
-  "dialogue": {}
+  "person_id": "hartleys",
+  "dialogue": {
+    "name": "the Hartleys",
+    "lines": [
+      "Brook's up a touch. Bridge is the way today.",
+      "Gauge says two nails. Not a flood till the third.",
+      "Post for the Brook box, mind the wet step."
+    ],
+    "gate_line": "Word travels fast — Mabel's gate, eh?",
+    "conditional_lines": [
+      {
+        "season": "spring",
+        "text": "High water. Riverside path's a rumour till May."
+      },
+      {
+        "season": "summer",
+        "text": "Front gate today. Brook's behaving itself."
+      },
+      {
+        "season": "autumn",
+        "text": "Leaves clog the step. Mind how you go."
+      },
+      {
+        "season": "winter",
+        "text": "Lane-side handoff. Step's a skating rink."
+      },
+      {
+        "min_trust": 2,
+        "text": "Route card's nearly right. Tom's corrections helped."
+      },
+      {
+        "min_trust": 4,
+        "text": "New route card's in the Brook box. Your name's on it."
+      }
+    ]
+  },
+  "story_days": [
+    3
+  ],
+  "schedule": [
+    {
+      "from_hour": 8,
+      "place": "home"
+    },
+    {
+      "from_hour": 12,
+      "place": "green"
+    },
+    {
+      "from_hour": 16,
+      "place": "home"
+    }
+  ],
+  "dialogue_note": "Household voice; individual first names proposed in MUD-201, unapproved. No NPC body in village_builder cast yet."
 }

@@ -7,20 +7,42 @@
   "dialogue": {
     "name": "Mabel",
     "lines": [
-      "Morning, dear! Parcels for the cottages today \u2014 mind how you go.",
+      "Morning, dear! Parcels for the cottages today — mind how you go.",
       "The riverside path floods something awful in spring rain. The bridge stays dry, though.",
       "Come winter, the pond freezes solid. Best shortcut in the village.",
-      "You've a kind face. The village notices things like that."
+      "You've a kind face. The village notices things like that.",
+      "Tea's always on if the round runs long, dear.",
+      "Roses don't hurry and neither should you."
     ],
-    "gate_line": "The garden gate's open for you now \u2014 mind my roses as you pass.",
+    "gate_line": "The garden gate's open for you now — mind my roses as you pass.",
     "conditional_lines": [
       {
         "season": "winter",
-        "text": "Pond's frozen, dear \u2014 straight across, mind the ducks."
+        "text": "Pond's frozen, dear — straight across, mind the ducks."
       },
       {
         "min_trust": 3,
         "text": "You've become part of this village, you know."
+      },
+      {
+        "season": "spring",
+        "text": "Seed catalogues everywhere. Mind you don't deliver me twice."
+      },
+      {
+        "season": "summer",
+        "text": "Shade on the step at noon. Best seat in the village."
+      },
+      {
+        "season": "autumn",
+        "text": "Hips on the sill, jam by Friday. That's the year turning."
+      },
+      {
+        "min_trust": 2,
+        "text": "You remind me of our last postman, only with better knees."
+      },
+      {
+        "min_trust": 4,
+        "text": "Seed swap's starting again. Your doing, though I'll deny it."
       }
     ],
     "choice": {

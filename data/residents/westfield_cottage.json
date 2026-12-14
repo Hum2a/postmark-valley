@@ -9,9 +9,37 @@
     "name": "Emrys",
     "lines": [
       "Westfield wind could post a letter by itself.",
-      "New corner of the valley, glad you're finding us."
+      "New corner of the valley, glad you're finding us.",
+      "Wind took my hat to Westfield gate. Again.",
+      "Far corner of the valley, first to know the weather."
     ],
-    "gate_line": "Word travels fast \u2014 Mabel's gate, eh?"
+    "gate_line": "Word travels fast — Mabel's gate, eh?",
+    "conditional_lines": [
+      {
+        "season": "spring",
+        "text": "Lambs in the west field. Round goes slower, rightly."
+      },
+      {
+        "season": "summer",
+        "text": "Hay's in. Field smells like summer itself."
+      },
+      {
+        "season": "autumn",
+        "text": "Stubble and crows. Wind's got opinions today."
+      },
+      {
+        "season": "winter",
+        "text": "Wind with teeth. Lean into it, postman."
+      },
+      {
+        "min_trust": 2,
+        "text": "Windsock's up by the lane. Your round, marked."
+      },
+      {
+        "min_trust": 4,
+        "text": "Path's on Tom's map now. Westfield, official."
+      }
+    ]
   },
   "story_days": [
     7

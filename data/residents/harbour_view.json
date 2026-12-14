@@ -9,9 +9,37 @@
     "name": "Moss",
     "lines": [
       "No harbour here, but the pond does its best.",
-      "Ducks judge my gardening. Fairly, I admit."
+      "Ducks judge my gardening. Fairly, I admit.",
+      "Ducks inspected the garden. Verdict: acceptable.",
+      "Pond's calm today. Harbour View earns its name."
     ],
-    "gate_line": "Word travels fast \u2014 Mabel's gate, eh?"
+    "gate_line": "Word travels fast — Mabel's gate, eh?",
+    "conditional_lines": [
+      {
+        "season": "spring",
+        "text": "Ducklings on the pond. Round slows down, rightly."
+      },
+      {
+        "season": "summer",
+        "text": "Pond weed's winning. Ducks don't care. I pretend not to."
+      },
+      {
+        "season": "autumn",
+        "text": "Visitors leaving, residents staying. Like us."
+      },
+      {
+        "season": "winter",
+        "text": "Ice on the pond. Ducks unimpressed, as ever."
+      },
+      {
+        "min_trust": 2,
+        "text": "Seed packets arrived. Ducks have been notified."
+      },
+      {
+        "min_trust": 4,
+        "text": "Duck-proof bed built. Mostly duck-proof. Progress."
+      }
+    ]
   },
   "story_days": [
     7

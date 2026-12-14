@@ -9,9 +9,37 @@
     "name": "Noor",
     "lines": [
       "Brambles took my fence again. Blackberries are the apology.",
-      "Every parcel feels like a small festival."
+      "Every parcel feels like a small festival.",
+      "Fence is losing. Blackberries are winning. Fair trade.",
+      "Brambles pruned, gloves sacrificed. Worth it."
     ],
-    "gate_line": "Word travels fast \u2014 Mabel's gate, eh?"
+    "gate_line": "Word travels fast — Mabel's gate, eh?",
+    "conditional_lines": [
+      {
+        "season": "spring",
+        "text": "Bramble blossom first, fruit later. Patience."
+      },
+      {
+        "season": "summer",
+        "text": "Blackberries ripe. Help yourself, postman."
+      },
+      {
+        "season": "autumn",
+        "text": "Jam season. Jars everywhere, labels nowhere."
+      },
+      {
+        "season": "winter",
+        "text": "Bare canes and big plans. Same every year."
+      },
+      {
+        "min_trust": 2,
+        "text": "Jar by the gate's for you. No arguments."
+      },
+      {
+        "min_trust": 4,
+        "text": "Cutting planted by the post office. Next year's apology."
+      }
+    ]
   },
   "story_days": [
     4

@@ -9,9 +9,37 @@
     "name": "Stan",
     "lines": [
       "Mill's quiet now, but the wheel still dreams.",
-      "Slow rounds, warm tea. That's the secret."
+      "Slow rounds, warm tea. That's the secret.",
+      "Wheel turned a quarter in the wind. Showing off.",
+      "Tea first, then the round. Order matters."
     ],
-    "gate_line": "Word travels fast \u2014 Mabel's gate, eh?"
+    "gate_line": "Word travels fast — Mabel's gate, eh?",
+    "conditional_lines": [
+      {
+        "season": "spring",
+        "text": "Water's high, wheel's cheerful. Spring at the mill."
+      },
+      {
+        "season": "summer",
+        "text": "Swallows in the rafters. Rent paid in gossip."
+      },
+      {
+        "season": "autumn",
+        "text": "Harvest talk everywhere. Mill remembers it all."
+      },
+      {
+        "season": "winter",
+        "text": "Wheel's iced still. Even dreams rest sometimes."
+      },
+      {
+        "min_trust": 2,
+        "text": "Mill stories? Sit down, then. Kettle's on."
+      },
+      {
+        "min_trust": 4,
+        "text": "Turned the wheel once today. For old times. For you."
+      }
+    ]
   },
   "story_days": [
     5
