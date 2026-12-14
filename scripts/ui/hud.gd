@@ -72,7 +72,10 @@ func _make_label(parent: Node, text: String, size: int,
 		colour: Color = Color(1, 0.98, 0.94)) -> Label:
 	var label = Label.new()
 	label.text = text
-	label.add_theme_font_size_override("font_size", size)
+	# Text size setting (#263): remember the unscaled size so
+	# apply_text_scale() can re-derive it at 100/125/150%.
+	label.set_meta("base_font_size", size)
+	label.add_theme_font_size_override("font_size", int(round(size * g.text_scale)))
 	label.add_theme_color_override("font_color", colour)
 	label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.55))
 	label.add_theme_constant_override("shadow_offset_x", 1)
@@ -85,7 +88,8 @@ func _make_button(parent: Control, text: String, callable: Callable) -> Button:
 	var button = Button.new()
 	button.text = text
 	button.custom_minimum_size = Vector2(300, 48)
-	button.add_theme_font_size_override("font_size", 21)
+	button.set_meta("base_font_size", 21)
+	button.add_theme_font_size_override("font_size", int(round(21 * g.text_scale)))
 	button.add_theme_stylebox_override("normal", _style(Color(0.72, 0.22, 0.2, 0.95)))
 	button.add_theme_stylebox_override("hover", _style(Color(0.85, 0.3, 0.26, 0.98)))
 	button.add_theme_stylebox_override("pressed", _style(Color(0.55, 0.16, 0.15, 0.98)))
@@ -95,6 +99,32 @@ func _make_button(parent: Control, text: String, callable: Callable) -> Button:
 		callable.call())
 	parent.add_child(button)
 	return button
+
+
+func _make_check(parent: Control, text: String, on: bool, callable: Callable) -> CheckBox:
+	var check = CheckBox.new()
+	check.text = text
+	check.button_pressed = on
+	check.set_meta("base_font_size", 18)
+	check.add_theme_font_size_override("font_size", int(round(18 * g.text_scale)))
+	check.add_theme_color_override("font_color", Color(0.32, 0.27, 0.22))
+	check.toggled.connect(callable)
+	parent.add_child(check)
+	return check
+
+
+func apply_text_scale() -> void:
+	# #263: rescale every HUD/dialogue control that recorded its base size.
+	if g._hud:
+		_apply_text_scale_to(g._hud)
+
+
+func _apply_text_scale_to(node: Node) -> void:
+	if node is Control and node.has_meta("base_font_size"):
+		(node as Control).add_theme_font_size_override("font_size",
+			int(round(float(node.get_meta("base_font_size")) * g.text_scale)))
+	for child in node.get_children():
+		_apply_text_scale_to(child)
 
 
 func _centre_card(title: String) -> VBoxContainer:
@@ -174,6 +204,15 @@ func _setup_ui() -> void:
 	g._prompt_label.offset_top = -118
 	g._prompt_label.custom_minimum_size = Vector2(600, 0)
 	g._prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# Caption line (#265): small text for audio cues, off by default.
+	g._caption_label = _make_label(g._hud, "", 20, Color(1, 1, 1))
+	g._caption_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	g._caption_label.offset_left = -300
+	g._caption_label.offset_right = 300
+	g._caption_label.offset_top = -84
+	g._caption_label.custom_minimum_size = Vector2(600, 0)
+	g._caption_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	g._caption_label.visible = false
 	var hint = _make_label(g._hud,
 		tr("W/S ride  •  A/D steer  •  Space brake  •  E interact  •  B bell  •  R post office  •  Esc pause"),
 		16, Color(1, 1, 1, 0.85))
@@ -202,6 +241,7 @@ func _setup_ui() -> void:
 	g._dialogue_panel.visible = false
 	_build_title()
 	_build_pause()
+	_build_controls()
 	_build_summary()
 	_build_sorting()
 
@@ -318,6 +358,16 @@ func _build_title() -> void:
 func _build_pause() -> void:
 	var box = _centre_card(tr("Paused"))
 	g._pause_panel = box.get_parent().get_parent().get_parent()
+	# The pause list is longer than the screen now, so it scrolls.
+	var scroll = ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(540, 540)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(scroll)
+	var inner = VBoxContainer.new()
+	inner.add_theme_constant_override("separation", 12)
+	inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(inner)
+	box = inner
 	_make_button(box, tr("Resume"), func() -> void: g._set_paused(false))
 	_make_button(box, tr("Save game"), func() -> void:
 		if g.save_game():
@@ -350,12 +400,8 @@ func _build_pause() -> void:
 	g._volume_slider.custom_minimum_size = Vector2(210, 36)
 	g._volume_slider.value_changed.connect(func(value: float) -> void: g.audio.set_volume(value))
 	volume_row.add_child(g._volume_slider)
-	g._mute_check = CheckBox.new()
-	g._mute_check.text = tr("Mute")
-	g._mute_check.add_theme_font_size_override("font_size", 18)
-	g._mute_check.add_theme_color_override("font_color", Color(0.32, 0.27, 0.22))
-	g._mute_check.toggled.connect(func(on: bool) -> void: g.audio.set_muted(on))
-	volume_row.add_child(g._mute_check)
+	g._mute_check = _make_check(volume_row, tr("Mute"), g.audio.muted,
+		func(on: bool) -> void: g.audio.set_muted(on))
 	g._journal_label = _make_label(box, "", 16, Color(0.32, 0.27, 0.22))
 	for kind in ["paint", "bell", "basket"]:
 		var captured_kind: String = kind
@@ -365,16 +411,21 @@ func _build_pause() -> void:
 			if not entry.is_empty():
 				g._apply_cosmetics()
 				_toast(tr("Bike %s: %s") % [captured_kind, str(entry.get("name", ""))]))
-	var sorting_check = CheckBox.new()
-	sorting_check.text = tr("Sorting mini-game each morning")
-	sorting_check.button_pressed = g.sorting_enabled
-	sorting_check.add_theme_font_size_override("font_size", 18)
-	sorting_check.add_theme_color_override("font_color", Color(0.32, 0.27, 0.22))
-	sorting_check.toggled.connect(func(on: bool) -> void:
-		g.sorting_enabled = on
-		if not on:
-			g.sorting_done_today = true)
-	box.add_child(sorting_check)
+	_make_check(box, tr("Sorting mini-game each morning"), g.sorting_enabled,
+		func(on: bool) -> void:
+			g.sorting_enabled = on
+			if not on:
+				g.sorting_done_today = true)
+	# Accessibility settings (#263/#265), saved straight away.
+	_make_label(box, tr("Accessibility"), 20, Color(0.45, 0.16, 0.14))
+	g._reduce_motion_check = _make_check(box, tr("Reduce motion"),
+		g.reduce_motion_enabled, func(on: bool) -> void: g.set_reduce_motion(on))
+	g._captions_check = _make_check(box, tr("Captions for sounds"),
+		g.captions_enabled, func(on: bool) -> void: g.set_captions(on))
+	g._text_size_button = _make_button(box, "", func() -> void: g.cycle_text_scale())
+	_make_button(box, tr("Controls…"), func() -> void:
+		_refresh_controls_ui()
+		_show_panel(g._controls_panel, true))
 	_make_button(box, tr("Quit to title"), func() -> void:
 		_show_panel(g._pause_panel, false, false)
 		g.set_state(GameState.TITLE)
@@ -383,6 +434,62 @@ func _build_pause() -> void:
 		g._continue_button.visible = g.SaveSystemScript.any_save_exists()
 		_show_panel(g._title_panel, true))
 	_sync_audio_controls()
+
+
+func _build_controls() -> void:
+	# Controls screen (#266): click an action, press a key. Controller
+	# bindings are untouched and keep working alongside.
+	var box = _centre_card(tr("Controls"))
+	g._controls_panel = box.get_parent().get_parent().get_parent()
+	var hint = _make_label(box,
+		tr("Click an action, then press the key you want. Esc cancels.\nController controls stay as they are."),
+		16, Color(0.45, 0.4, 0.35))
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var scroll = ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(560, 420)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(scroll)
+	var inner = VBoxContainer.new()
+	inner.add_theme_constant_override("separation", 8)
+	inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(inner)
+	for entry in g.REMAPPABLE_ACTIONS:
+		var action_name: String = entry[0]
+		var row = HBoxContainer.new()
+		inner.add_child(row)
+		var name_label = _make_label(row, tr(entry[1]), 18, Color(0.32, 0.27, 0.22))
+		name_label.custom_minimum_size = Vector2(240, 0)
+		var captured := action_name
+		var key_button = _make_button(row, "", func() -> void:
+			g._rebinding_action = captured
+			_refresh_controls_ui())
+		key_button.custom_minimum_size = Vector2(220, 44)
+		g._control_buttons[action_name] = key_button
+	_make_button(box, tr("Reset controls to defaults"), func() -> void:
+		g._rebinding_action = ""
+		g.reset_key_bindings())
+	_make_button(box, tr("Back"), func() -> void:
+		g._rebinding_action = ""
+		_show_panel(g._controls_panel, false))
+	_refresh_controls_ui()
+
+
+func _refresh_controls_ui() -> void:
+	for action_name in g._control_buttons:
+		var button: Button = g._control_buttons[action_name]
+		if g._rebinding_action == action_name:
+			button.text = tr("Press a key… (Esc cancels)")
+		else:
+			button.text = g.binding_text(action_name)
+
+
+func _sync_accessibility_controls() -> void:
+	if g._reduce_motion_check:
+		g._reduce_motion_check.set_pressed_no_signal(g.reduce_motion_enabled)
+	if g._captions_check:
+		g._captions_check.set_pressed_no_signal(g.captions_enabled)
+	if g._text_size_button:
+		g._text_size_button.text = tr("Text size: %d%%") % int(round(g.text_scale * 100.0))
 
 
 func _build_summary() -> void:
@@ -398,6 +505,7 @@ func _sync_audio_controls() -> void:
 		g._volume_slider.set_value_no_signal(g.audio.volume)
 	if g._mute_check:
 		g._mute_check.set_pressed_no_signal(g.audio.muted)
+	_sync_accessibility_controls()
 
 
 func _toast(text: String) -> void:

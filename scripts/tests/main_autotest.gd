@@ -450,6 +450,67 @@ func _autotest_tick() -> void:
 				"icy hill zone covers the ramp corners (radius %.1f)" % float(g.village["hill_radius"]))
 			_autotest_check(g.bike.find_children("TyreMark", "", true, false).size() == 2,
 				"both tyres carry a pale spin mark")
+			# #263/#265/#266: accessibility settings persist + wire up.
+			var read_settings = func() -> Dictionary:
+				var f := FileAccess.open("user://settings.json", FileAccess.READ)
+				if f == null:
+					return {}
+				var parsed: Variant = JSON.parse_string(f.get_as_text())
+				f.close()
+				return parsed if typeof(parsed) == TYPE_DICTIONARY else {}
+			g.set_reduce_motion(true)
+			g.bike.set("speed", float(g.bike.get("max_speed")))
+			g.bike.call("_apply_camera_pose", 1.0)
+			_autotest_check(g.bike.reduce_motion
+				and absf(g.bike._camera.fov - g.bike.camera_fov) < 0.01
+				and bool(read_settings.call().get("reduce_motion", false)),
+				"reduce motion: bike hook set, FOV stays calm at speed, persisted")
+			g.set_reduce_motion(false)
+			g.bike.set("speed", 0.0)
+			g.bike.call("snap_camera_behind")
+			g.set_text_scale(1.5)
+			_autotest_check(g._status_label.get_theme_font_size("font_size") == 26
+				and g._dialogue_text.get_theme_font_size("font_size") == 36
+				and absf(float(read_settings.call().get("text_scale", 0.0)) - 1.5) < 0.01,
+				"text size 150% scales HUD and dialogue fonts, persisted")
+			g.set_text_scale(1.0)
+			_autotest_check(g._status_label.get_theme_font_size("font_size") == 17,
+				"text size back to 100% restores HUD font")
+			g.set_captions(true)
+			g.audio.play("bell")
+			_autotest_check(g._caption_label.visible
+				and g._caption_label.text.contains("bell")
+				and bool(read_settings.call().get("captions", false)),
+				"captions on: bell cue shows [bell rings], persisted")
+			g.audio.play("deliver")
+			_autotest_check(g._caption_label.text.contains("delivered"),
+				"captions on: delivery cue shows [parcel delivered]")
+			g.set_captions(false)
+			g._caption_label.text = ""
+			g.audio.play("bell")
+			_autotest_check(not g._caption_label.visible and g._caption_label.text == "",
+				"captions off: no caption appears")
+			g.rebind_action("bell", KEY_H)
+			var bell_keys: Array = []
+			for ev in InputMap.action_get_events("bell"):
+				if ev is InputEventKey:
+					bell_keys.append(ev.physical_keycode)
+			var saved_bell: Array = read_settings.call().get("key_bindings", {}).get("bell", [])
+			_autotest_check(bell_keys == [KEY_H] and g.action_has_joypad("bell")
+				and saved_bell.size() == 1 and int(saved_bell[0]) == KEY_H,
+				"rebind bell to H: InputMap updated, controller kept, persisted")
+			# Simulate a restart: reload settings and confirm the binding.
+			g._load_accessibility_settings()
+			bell_keys.clear()
+			for ev in InputMap.action_get_events("bell"):
+				if ev is InputEventKey:
+					bell_keys.append(ev.physical_keycode)
+			_autotest_check(bell_keys == [KEY_H] and g.binding_text("bell") == "H",
+				"rebind survives a settings reload (restart round-trip)")
+			g.reset_key_bindings()
+			_autotest_check(g.binding_text("bell") == "B"
+				and g.binding_text("pedal_forward").contains("W"),
+				"reset controls restores the defaults")
 			g._autotest_step = 12
 			g._feel_state = 0
 			return

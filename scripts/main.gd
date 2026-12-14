@@ -104,6 +104,52 @@ var _dialogue_text: Label
 var _continue_button: Button
 var _volume_slider: HSlider
 var _mute_check: CheckBox
+# Accessibility settings (#263/#265/#266), persisted in the same
+# user://settings.json as the audio settings.
+const SETTINGS_PATH: String = "user://settings.json"
+const TEXT_SCALES: Array[float] = [1.0, 1.25, 1.5]
+# Keyboard defaults; controller bindings are added separately and stay.
+const DEFAULT_KEY_BINDINGS: Dictionary = {
+	"pedal_forward": [KEY_W, KEY_UP],
+	"pedal_back": [KEY_S, KEY_DOWN],
+	"steer_left": [KEY_A, KEY_LEFT],
+	"steer_right": [KEY_D, KEY_RIGHT],
+	"brake": [KEY_SPACE],
+	"interact": [KEY_E, KEY_ENTER],
+	"bell": [KEY_B],
+	"pause_game": [KEY_ESCAPE, KEY_P],
+	"respawn": [KEY_R],
+	"mute": [KEY_M],
+	"save_game": [KEY_F5],
+	"load_game": [KEY_F9],
+}
+# Actions shown on the controls screen, in display order: [action, label].
+const REMAPPABLE_ACTIONS: Array = [
+	["pedal_forward", "Pedal forward"],
+	["pedal_back", "Pedal back / reverse"],
+	["steer_left", "Steer left"],
+	["steer_right", "Steer right"],
+	["brake", "Brake"],
+	["interact", "Interact / talk"],
+	["bell", "Ring bell"],
+	["pause_game", "Pause"],
+	["respawn", "Back on the road"],
+	["mute", "Mute"],
+	["save_game", "Save game"],
+	["load_game", "Load game"],
+]
+var reduce_motion_enabled: bool = false
+var captions_enabled: bool = false
+var text_scale: float = 1.0
+var key_bindings: Dictionary = {}  # action -> Array of physical keycodes
+var _caption_label: Label
+var _caption_timer: float = 0.0
+var _reduce_motion_check: CheckBox
+var _captions_check: CheckBox
+var _text_size_button: Button
+var _controls_panel: Control
+var _control_buttons: Dictionary = {}  # action -> Button
+var _rebinding_action: String = ""
 var _dialogue_open: bool = false
 var _round_started_at: float = 0.0
 var _elapsed: float = 0.0
@@ -154,6 +200,7 @@ var _feel_climbed: bool = false
 func _ready() -> void:
 	seed(20261212)
 	_setup_input()
+	_load_accessibility_settings()
 	season_manager = SeasonManagerScript.new()
 	delivery_manager = DeliveryManagerScript.new()
 	day_cycle = DayCycleScript.new()
@@ -175,6 +222,9 @@ func _ready() -> void:
 	bike.set("controls_enabled", false)
 	day_cycle.set("paused", true)
 	_setup_ui()
+	bike.set("reduce_motion", reduce_motion_enabled)
+	audio.connect("caption_cue", show_caption)
+	_ui._sync_accessibility_controls()
 	season_manager.season_changed.connect(_on_season_changed)
 	delivery_manager.parcels_picked_up.connect(_on_parcels_picked_up)
 	delivery_manager.parcel_delivered.connect(_on_parcel_delivered)
@@ -224,18 +274,8 @@ func _place_bike_at_spawn() -> void:
 # --- input -------------------------------------------------------------------
 
 func _setup_input() -> void:
-	_add_keys("pedal_forward", [KEY_W, KEY_UP])
-	_add_keys("pedal_back", [KEY_S, KEY_DOWN])
-	_add_keys("steer_left", [KEY_A, KEY_LEFT])
-	_add_keys("steer_right", [KEY_D, KEY_RIGHT])
-	_add_keys("brake", [KEY_SPACE])
-	_add_keys("interact", [KEY_E, KEY_ENTER])
-	_add_keys("bell", [KEY_B])
-	_add_keys("pause_game", [KEY_ESCAPE, KEY_P])
-	_add_keys("respawn", [KEY_R])
-	_add_keys("mute", [KEY_M])
-	_add_keys("save_game", [KEY_F5])
-	_add_keys("load_game", [KEY_F9])
+	for action_name in DEFAULT_KEY_BINDINGS:
+		_add_keys(action_name, DEFAULT_KEY_BINDINGS[action_name])
 	_setup_joypad()
 
 
@@ -294,7 +334,161 @@ func _add_keys(action_name: String, keys: Array) -> void:
 		InputMap.action_add_event(action_name, ev)
 
 
+# --- accessibility settings (#263 reduce motion/text, #265 captions,
+# #266 remappable keys) -------------------------------------------------------
+# All four live in user://settings.json next to the audio keys; saving
+# merges into the file so neither side clobbers the other.
+
+func _load_accessibility_settings() -> void:
+	key_bindings.clear()
+	for action_name in DEFAULT_KEY_BINDINGS:
+		key_bindings[action_name] = DEFAULT_KEY_BINDINGS[action_name].duplicate()
+	if not FileAccess.file_exists(SETTINGS_PATH):
+		return
+	var file := FileAccess.open(SETTINGS_PATH, FileAccess.READ)
+	if file == null:
+		return
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	file.close()
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return
+	reduce_motion_enabled = bool(parsed.get("reduce_motion", false))
+	captions_enabled = bool(parsed.get("captions", false))
+	text_scale = _nearest_text_scale(float(parsed.get("text_scale", 1.0)))
+	var saved: Variant = parsed.get("key_bindings", {})
+	if typeof(saved) == TYPE_DICTIONARY:
+		for action_name in DEFAULT_KEY_BINDINGS:
+			var keys: Variant = saved.get(action_name, null)
+			if typeof(keys) == TYPE_ARRAY and not keys.is_empty():
+				var codes: Array = []
+				for keycode in keys:
+					codes.append(int(keycode))
+				key_bindings[action_name] = codes
+				_apply_key_binding(action_name)
+
+
+func _save_accessibility_settings() -> void:
+	var data: Dictionary = {}
+	if FileAccess.file_exists(SETTINGS_PATH):
+		var existing := FileAccess.open(SETTINGS_PATH, FileAccess.READ)
+		if existing:
+			var parsed: Variant = JSON.parse_string(existing.get_as_text())
+			existing.close()
+			if typeof(parsed) == TYPE_DICTIONARY:
+				data = parsed
+	data["reduce_motion"] = reduce_motion_enabled
+	data["captions"] = captions_enabled
+	data["text_scale"] = text_scale
+	data["key_bindings"] = key_bindings
+	var file := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
+	if file:
+		file.store_string(JSON.stringify(data))
+		file.close()
+
+
+func _nearest_text_scale(value: float) -> float:
+	var best := TEXT_SCALES[0]
+	for scale in TEXT_SCALES:
+		if absf(scale - value) < absf(best - value):
+			best = scale
+	return best
+
+
+func set_reduce_motion(on: bool) -> void:
+	reduce_motion_enabled = on
+	if bike:
+		bike.set("reduce_motion", on)
+	_save_accessibility_settings()
+	if _hud:
+		_ui._sync_accessibility_controls()
+
+
+func set_captions(on: bool) -> void:
+	captions_enabled = on
+	if not on and _caption_label:
+		_caption_label.visible = false
+		_caption_timer = 0.0
+	_save_accessibility_settings()
+	if _hud:
+		_ui._sync_accessibility_controls()
+
+
+func set_text_scale(scale: float) -> void:
+	text_scale = _nearest_text_scale(scale)
+	if _hud:
+		_ui.apply_text_scale()
+		_ui._sync_accessibility_controls()
+	_save_accessibility_settings()
+
+
+func cycle_text_scale() -> void:
+	var index := TEXT_SCALES.find(text_scale)
+	set_text_scale(TEXT_SCALES[(index + 1) % TEXT_SCALES.size()])
+
+
+func show_caption(text: String) -> void:
+	# #265: one small line at the bottom of the screen for a couple of
+	# seconds. Off means nothing ever appears here.
+	if not captions_enabled or _caption_label == null:
+		return
+	_caption_label.text = text
+	_caption_label.visible = true
+	_caption_timer = 2.5
+
+
+func _apply_key_binding(action_name: String) -> void:
+	# Replace only the keyboard events; controller bindings stay put.
+	for ev in InputMap.action_get_events(action_name):
+		if ev is InputEventKey:
+			InputMap.action_erase_event(action_name, ev)
+	_add_keys(action_name, key_bindings.get(action_name, []))
+
+
+func rebind_action(action_name: String, physical_keycode: int) -> void:
+	if not DEFAULT_KEY_BINDINGS.has(action_name) or physical_keycode == KEY_NONE:
+		return
+	# A key can only do one job: take it off any other action first.
+	for other in key_bindings:
+		if other != action_name and key_bindings[other].has(physical_keycode):
+			key_bindings[other].erase(physical_keycode)
+			_apply_key_binding(other)
+	key_bindings[action_name] = [physical_keycode]
+	_apply_key_binding(action_name)
+	_save_accessibility_settings()
+	if _hud:
+		_ui._refresh_controls_ui()
+
+
+func reset_key_bindings() -> void:
+	for action_name in DEFAULT_KEY_BINDINGS:
+		key_bindings[action_name] = DEFAULT_KEY_BINDINGS[action_name].duplicate()
+		_apply_key_binding(action_name)
+	_save_accessibility_settings()
+	if _hud:
+		_ui._refresh_controls_ui()
+
+
+func binding_text(action_name: String) -> String:
+	var names: Array[String] = []
+	for keycode in key_bindings.get(action_name, []):
+		names.append(OS.get_keycode_string(int(keycode)))
+	return " / ".join(names) if not names.is_empty() else tr("(unbound)")
+
+
 func _input(event: InputEvent) -> void:
+	# Controls screen (#266): while waiting for a key, the next key press
+	# becomes the binding (Esc cancels). Nothing else sees that press.
+	if _rebinding_action != "" and event is InputEventKey:
+		var key_event := event as InputEventKey
+		if key_event.pressed and not key_event.echo:
+			var action_name := _rebinding_action
+			_rebinding_action = ""
+			if key_event.physical_keycode != KEY_ESCAPE:
+				rebind_action(action_name, key_event.physical_keycode)
+			elif _hud:
+				_ui._refresh_controls_ui()
+			get_viewport().set_input_as_handled()
+		return
 	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
 		_last_input_was_pad = true
 	elif event is InputEventKey:
@@ -921,6 +1115,10 @@ func _process(delta: float) -> void:
 				_autosave_label.visible = false
 				_autosave_icon.visible = false
 				_autosave_icon.rotation = 0.0
+	if _caption_timer > 0.0:
+		_caption_timer -= delta
+		if _caption_timer <= 0.0 and _caption_label:
+			_caption_label.visible = false
 	if _toast_timer > 0.0:
 		_toast_timer -= delta
 		_toast_label.modulate.a = clampf(minf((4.5 - _toast_timer) * 5.0, _toast_timer * 2.2), 0.0, 1.0)

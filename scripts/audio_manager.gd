@@ -4,6 +4,20 @@
 extends Node
 class_name AudioManager
 
+# Captions (#265): emitted for the main cues so Main can show a text
+# caption when the player has captions on. Fires even when muted —
+# captions matter most exactly when the sound can't be heard.
+signal caption_cue(text: String)
+
+const CAPTIONS: Dictionary = {
+	"bell": "[bell rings]",
+	"pickup": "[parcels picked up]",
+	"deliver": "[parcel delivered]",
+	"complete": "[round complete]",
+	"thud": "[bonk]",
+	"gate": "[garden gate opens]",
+}
+
 const SETTINGS_PATH: String = "user://settings.json"
 const SAMPLE_RATE: int = 22050
 
@@ -128,6 +142,8 @@ func play_surface(surface: String) -> void:
 
 
 func play(sound_name: String) -> void:
+	if CAPTIONS.has(sound_name):
+		caption_cue.emit(tr(CAPTIONS[sound_name]))
 	if muted or not _streams.has(sound_name):
 		return
 	var bus_name: String = SOUND_BUS.get(sound_name, "SFX")
