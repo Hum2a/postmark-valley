@@ -113,6 +113,12 @@ case "$WANT" in
   linux)   build_one "Linux" "builds/linux/postmark-valley.x86_64" ;;
   web)     build_one "Web" "builds/web/index.html"
            rm -f builds/web/*.import  # Godot import sidecars, not for hosting
+           if command -v node >/dev/null 2>&1; then
+             node deploy/stamp-web-version.mjs
+           else
+             say "Node isn't installed, so this web build has no version stamp."
+             say "Install Node, then run:  node deploy/stamp-web-version.mjs"
+           fi
            say "Play it locally:  python3 -m http.server -d builds/web 8000"
            say "then open http://localhost:8000 in a browser." ;;
   *) die "Unknown option '$WANT'. Use: ./build.sh [all|test|windows|linux|web]" ;;

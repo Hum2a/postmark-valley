@@ -121,7 +121,9 @@ xvfb-run godot --path . --resolution 1280x720 \
 ### Building by hand (what the scripts do)
 
 Windows and Linux presets are committed in `export_presets.cfg`
-(single-file builds, game data embedded). The output folders must exist
+(single-file builds, game data embedded). What the Windows exe shows in
+Explorer (icon, name, company, version) is explained in
+`docs/export-metadata.md`. The output folders must exist
 first — Godot won't create them:
 
 ```sh
@@ -204,18 +206,34 @@ publish it on purpose with one button.
    **Run workflow** button.
 4. Wait for the green tick (about 5 minutes), then open the site.
 
+**Checks on every pull request.** The **CI** workflow
+(`.github/workflows/ci.yml`) runs by itself when someone opens a pull
+request, and again when that work lands on `main`. It downloads the same
+Godot 4.7.2 editor the Deploy workflow uses, checks the official checksum,
+and runs `./build.sh test`. The tick stays red unless the game prints
+`AUTOTEST PASS`. CI does not publish the site and does not use any secrets.
+Publishing is still the separate Deploy button below.
+
 **What that workflow does** (`.github/workflows/deploy-cloudflare.yml`):
 
 1. Downloads Godot 4.7.2 (Standard) and its export templates from the
    official Godot release on GitHub, and checks their SHA-512 checksums.
 2. Runs the autotest (`./build.sh test`). If it fails, nothing is published.
-3. Builds the web version (`./build.sh web` → `builds/web/`).
+3. Builds the web version (`./build.sh web` → `builds/web/`) and stamps
+   it with a version (`builds/web/version.json` and a
+   `postmark-valley-version` tag in the page). The version is the one in
+   `project.godot` if that line exists, otherwise `unset`, plus the git
+   commit, for example `unset+abc1234`.
 4. Shrinks `index.wasm` (the game engine, about 38 MiB) into
    `index.wasm.br` (about 7 MiB) with brotli compression, using
    `deploy/compress-wasm.mjs`. Cloudflare won't store a single file bigger
    than 25 MiB, so the raw file is left out of the upload.
 5. Uploads `builds/web/` to the Cloudflare Worker **postmark-valley** with
    `wrangler deploy` (settings in `wrangler.toml`).
+6. Checks that `/`, `/index.wasm` and `/index.pck` answer, then opens the
+   live page in a headless browser (Chromium, via Playwright) and fails
+   the run unless the Godot engine actually starts. "Headless" means the
+   browser runs with no window.
 
 **How the big file is served:** every file is served as a plain static file
 except `/index.wasm`. For that one, a tiny Worker (`deploy/worker.js`)
@@ -248,8 +266,9 @@ Full notes are in AGENTS.md.
   It starts the Deploy workflow on main, waits for it, prints the run URL and
   result, and exits non-zero if it failed.
 - **Success looks like:** "Result: success" and "Deploy succeeded", exit code 0.
-  The workflow finishes with a smoke check of the live site, so a green run
-  means https://postmark.humza.website is actually serving.
+  The workflow finishes with a smoke check of the live site, including a
+  headless-browser boot check, so a green run means
+  https://postmark.humza.website is serving a build that actually starts.
 - **Game code never needs touching for deploys.** CI builds the web export
   from main itself.
 - The Deploy workflow, deploy/, wrangler.toml and the repository secrets

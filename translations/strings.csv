@@ -72,6 +72,7 @@ Day 4: halfway through the week. Trust opens shortcuts.,Day 4: halfway through t
 "Day 5: leaves on the lanes. Brake early, ring the bell often.","Day 5: leaves on the lanes. Brake early, ring the bell often.","[Dáy 5: léávés ón thé lánés. Bráké éárly, ríng thé béll óftén. ~~~~~~~~~~~~~~~]"
 Day 6: frost on the hill. Slow and steady.,Day 6: frost on the hill. Slow and steady.,[Dáy 6: fróst ón thé híll. Slów ánd stéády. ~~~~~~~~~~]
 "Day 7: one last round. Make it count, postman.","Day 7: one last round. Make it count, postman.","[Dáy 7: óné lást róúnd. Máké ít cóúnt, póstmán. ~~~~~~~~~~~]"
+DELIVER,DELIVER,[DÉLÍVÉR ~~~]
 Deliver %s to %s (%s) — %d left,Deliver %s to %s (%s) — %d left,[Délívér %s tó %s (%s) — %d léft ~~~~~~~]
 Delivered to %s! %s.,Delivered to %s! %s.,[Délívéréd tó %s! %s. ~~~~~]
 Delivered to %s! Mabel has opened the garden gate for you.,Delivered to %s! Mabel has opened the garden gate for you.,[Délívéréd tó %s! Mábél hás ópénéd thé gárdén gáté fór yóú. ~~~~~~~~~~~~~~]
@@ -131,6 +132,7 @@ Thánks fór rídíng thé róúnd. ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~]
 Parcel,Parcel,[Párcél ~~~]
 Parcels collected! Follow the compass to each cottage.,Parcels collected! Follow the compass to each cottage.,[Párcéls cólléctéd! Fóllów thé cómpáss tó éách cóttágé. ~~~~~~~~~~~~~]
 Paused,Paused,[Páúséd ~~~]
+PICK UP,PICK UP,[PÍCK ÚP ~~~]
 Pick up %d parcels at the post office,Pick up %d parcels at the post office,[Píck úp %d párcéls át thé póst óffícé ~~~~~~~~~]
 "Pond's frozen, dear — straight across, mind the ducks.","Pond's frozen, dear — straight across, mind the ducks.","[Pónd's frózén, déár — stráíght ácróss, mínd thé dúcks. ~~~~~~~~~~~~~]"
 Postmark Valley,Postmark Valley,[Póstmárk Válléy ~~~]
@@ -141,6 +143,7 @@ Requests: none yet — chat to neighbours.,Requests: none yet — chat to neighb
 Restart today,Restart today,[Réstárt tódáy ~~~]
 Resume,Resume,[Résúmé ~~~]
 Round Complete,Round Complete,[Róúnd Cómplété ~~~]
+RETURN,RETURN,[RÉTÚRN ~~~]
 Round done! Return to the post office,Round done! Return to the post office,[Róúnd dóné! Rétúrn tó thé póst óffícé ~~~~~~~~~]
 Satchel empty,Satchel empty,[Sátchél émpty ~~~]
 Satchel: ,Satchel: ,[Sátchél:  ~~~]

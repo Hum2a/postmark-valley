@@ -123,6 +123,13 @@ switch ($Want) {
     "linux"   { Build-One "Linux" "builds\linux\postmark-valley.x86_64" }
     "web"     { Build-One "Web" "builds\web\index.html"
                 Remove-Item "builds\web\*.import" -ErrorAction SilentlyContinue
+                if (Get-Command node -ErrorAction SilentlyContinue) {
+                    node deploy/stamp-web-version.mjs
+                    if ($LASTEXITCODE -ne 0) { Die "The web version stamp failed." }
+                } else {
+                    Write-Host "Node isn't installed, so this web build has no version stamp."
+                    Write-Host "Install Node, then run:  node deploy/stamp-web-version.mjs"
+                }
                 Write-Host "Play it locally:  python -m http.server -d builds/web 8000"
                 Write-Host "then open http://localhost:8000 in a browser." }
     default   { Die "Unknown option '$Want'. Use: .\build.ps1 [all|test|windows|linux|web]" }
