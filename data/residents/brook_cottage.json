@@ -56,5 +56,5 @@
       "place": "home"
     }
   ],
-  "dialogue_note": "Household voice; individual first names proposed in MUD-201, unapproved. No NPC body in village_builder cast yet."
+  "dialogue_note": "Household voice; individual first names proposed in MUD-201, unapproved. Household representative NPC in village_builder cast (#269)."
 }

@@ -98,6 +98,18 @@ func _autotest_tick() -> void:
 			_autotest_check(g._dialogue_open and not g.bike.controls_enabled and g.state == GameState.CUTSCENE, "chat opens in cutscene state and parks the bike")
 			g._interact()
 			_autotest_check(not g._dialogue_open and g.bike.controls_enabled and g.state == GameState.PLAYING, "chat closes back to playing and frees the bike")
+			# #269: Hartley/Wren household reps have bodies and chat opens.
+			for household in [["hartleys", "the Hartleys"], ["wrens", "the Wrens"]]:
+				_autotest_check(g.village["npcs"].has(household[0]),
+					"household NPC body exists: " + household[0])
+				g._teleport_bike(g.village["npcs"][household[0]]["position"] + Vector3(1.5, 0, 1.5))
+				g._interact()
+				_autotest_check(g._dialogue_open and g._dialogue_name.text == household[1]
+					and g._dialogue_text.text.length() > 10,
+					"chat opens for " + household[1])
+				g._interact()
+				_autotest_check(not g._dialogue_open and g.state == GameState.PLAYING,
+					"chat closes for " + household[1])
 			# Pause and resume.
 			g._set_paused(true)
 			_autotest_check(g.state == GameState.PAUSED, "pause opens")
@@ -603,6 +615,13 @@ func _autotest_bike_regressions() -> void:
 			hill["hill_rise"], hill["hill_progress"], hill["hill_low"]])
 	if not g._autotest_failed:
 		_autotest_check(g.story_beat(7).get("title", "") != "", "story beats for all 7 days")
+		# #270: beat seasons match DAY_SEASONS (Summer day 3, Autumn day 6).
+		_autotest_check(str(g.story_beat(3).get("toast", "")).contains("summer")
+			and not str(g.story_beat(3).get("title", "")).contains("Spring"),
+			"day 3 story beat is summer, not spring flood")
+		_autotest_check(str(g.story_beat(6).get("toast", "")).contains("first frost")
+			and not str(g.story_beat(6).get("title", "")).contains("Winter"),
+			"day 6 story beat is autumn first frost, not winter")
 		_autotest_check(g.tutorial_hint() != "" or g.day_cycle.day != 1, "tutorial day hints")
 		_autotest_check(g.credits_text().contains("POSTMARK VALLEY"), "credits screen text")
 		_autotest_check(g.requests.REQUESTS.size() >= 8, "8-10 side quests")
@@ -612,7 +631,7 @@ func _autotest_bike_regressions() -> void:
 			"12-15 deliverable addresses (%d)" % g.delivery_manager.HOME_IDS.size())
 		_autotest_check(g.village["delivery_points"].size() == g.delivery_manager.HOME_IDS.size(),
 			"every address has a door delivery point")
-		_autotest_check(g.village["npcs"].size() >= 11,
+		_autotest_check(g.village["npcs"].size() >= 13,
 			"new residents in-world and talkable (%d)" % g.village["npcs"].size())
 		_autotest_check(g.dialogue.next_line("ada", false).length() > 10,
 			"new resident dialogue loads from data")

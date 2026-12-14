@@ -1,9 +1,9 @@
-{"placeholder": true, "note": "Placeholder beats pending story script approval (#16/MUD-197).",
+{"placeholder": true, "note": "Placeholder beats pending MUD-199 spine decision; season words match DAY_SEASONS (Spring 1-2, Summer 3-4, Autumn 5-6, Winter 7) per #270.",
  "beats": [
   {"day": 1, "title": "First round", "toast": "Day 1: Mabel is waiting by the green. Pick up parcels at the post office (follow the compass)."},
   {"day": 2, "title": "New faces", "toast": "Day 2: the west lane residents are expecting post. Say hello as you pass."},
-  {"day": 3, "title": "Spring flood", "toast": "Day 3: rain has flooded the riverside path — the bridge stays dry."},
+  {"day": 3, "title": "Long light", "toast": "Day 3: summer, and the riverside path is dry again."},
   {"day": 4, "title": "Halfway", "toast": "Day 4: halfway through the week. Trust opens shortcuts."},
   {"day": 5, "title": "Autumn leaves", "toast": "Day 5: leaves on the lanes. Brake early, ring the bell often."},
-  {"day": 6, "title": "Winter coming", "toast": "Day 6: frost on the hill. Slow and steady."},
+  {"day": 6, "title": "First frost", "toast": "Day 6: first frost on the hill. Slow and steady."},
   {"day": 7, "title": "Final delivery", "toast": "Day 7: one last round. Make it count, postman."}]}
