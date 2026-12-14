@@ -56,3 +56,38 @@ December 13, 2026. One complete windowed run on the game scene from commit `6eab
 This run ranged from 51.17 to 80.07 FPS across the twelve views, with P95 frame times from 15.30 to 24.05 ms. The post office had the highest draw call count in every season, and its autumn view had the lowest FPS and slowest P95 in this run. That makes it the first scene to investigate, not proof that draw calls are the bottleneck.
 
 No mid-range desktop at 1080p or Steam Deck was measured. This is a development baseline, not an on-device performance guarantee.
+
+## Startup: village construction (#79)
+
+The village now shares primitive mesh resources with identical dimensions.
+Each visible instance keeps its own transform and material, and collision
+geometry is built as before. Procedural layout and seasonal behaviour are
+unchanged.
+
+Use Godot 4.7.2 and a disposable profile. Run the asset import before collecting
+samples; it is intentionally excluded. Run the same commands for both revisions
+(with the startup probe applied to the baseline) on the same machine:
+
+```sh
+profile=$(mktemp -d)
+export XDG_DATA_HOME="$profile/data" XDG_CONFIG_HOME="$profile/config" XDG_CACHE_HOME="$profile/cache"
+godot --headless --import
+for run in {1..12}; do
+  godot --headless -- --startup-benchmark | grep '^STARTUP '
+done
+```
+
+Each sample launches a fresh process. The probe reports time spent in
+`VillageBuilder.build` and the Godot tick when the title UI and game setup are
+ready. On the Linux cloud runner (12 samples per revision, assets already
+imported, headless):
+
+| Measurement | Before, median (range) | After, median (range) |
+| --- | ---: | ---: |
+| Village build | 127.7 ms (103.0–193.9) | 89.3 ms (68.0–122.5) |
+| Title UI ready | 1,996.9 ms (1,681.7–2,783.6) | 1,779.9 ms (1,556.4–2,810.8) |
+
+Village construction was 30% faster by the median. Title readiness fluctuated
+more than village construction. This is not a first-render measurement or
+verification of the three-second target on a mid-range PC. That still needs a
+normal graphical launch on representative hardware with assets already imported.
