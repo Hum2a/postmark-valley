@@ -87,7 +87,7 @@ func evaluate_unlocks() -> Array:
 
 
 func journal_text() -> String:
-	var lines: Array[String] = ["Village journal — trust"]
+	var lines: Array[String] = [tr("Village journal — trust")]
 	for home_id in HOME_IDS:
 		lines.append("%s (%s): %s" % [resident_name(home_id), home_name(home_id),
 			trust_hearts(home_id)])
@@ -117,7 +117,7 @@ func mail_type_for(home_id: String) -> String:
 
 func mail_display(home_id: String) -> String:
 	var info: Dictionary = MAIL_TYPES.get(mail_type_for(home_id), {})
-	return "%s %s" % [str(info.get("icon", "▦")), str(info.get("display_name", "Parcel"))]
+	return "%s %s" % [str(info.get("icon", "▦")), str(info.get("display_name", tr("Parcel")))]
 
 func mail_types_today() -> Array:
 	var types: Array = []
@@ -139,11 +139,11 @@ func satchel_mail() -> Array:
 func satchel_summary() -> String:
 	var items := satchel_mail()
 	if items.is_empty():
-		return "Satchel empty"
+		return tr("Satchel empty")
 	var parts: Array[String] = []
 	for item in items:
 		parts.append(mail_display(item["home_id"]))
-	return "Satchel: " + ", ".join(parts)
+	return tr("Satchel: ") + ", ".join(parts)
 
 # Bulky mail slows the bike a touch; fragile only wobbles, never breaks.
 func mail_speed_multiplier() -> float:
@@ -282,7 +282,7 @@ func home_name(home_id: String) -> String:
 
 
 func resident_name(home_id: String) -> String:
-	return RESIDENTS.get(home_id, "the resident")
+	return RESIDENTS.get(home_id, tr("the resident"))
 
 
 func reset_game() -> void:

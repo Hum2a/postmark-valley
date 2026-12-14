@@ -43,4 +43,4 @@ func is_complete() -> bool:
 	return items.size() > 0 and sorted_count() == items.size()
 
 func progress_text() -> String:
-	return "%d of %d sorted" % [sorted_count(), items.size()]
+	return tr("%d of %d sorted") % [sorted_count(), items.size()]

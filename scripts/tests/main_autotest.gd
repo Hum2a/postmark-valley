@@ -108,6 +108,14 @@ func _autotest_tick() -> void:
 			_autotest_check(not g.can_transition(GameState.FREE_ROAM), "free roam only via the ending")
 			_autotest_check(not g.set_state(GameState.FREE_ROAM) and g.state == GameState.PLAYING,
 				"refused transition leaves the state alone")
+			# Localisation (#71): pseudo-locale expands/accentuates UI text.
+			TranslationServer.set_locale("qps")
+			_autotest_check(tr("Start new game") != "Start new game"
+				and tr("Start new game").begins_with("["),
+				"pseudo-locale translates UI strings")
+			TranslationServer.set_locale("en")
+			_autotest_check(tr("Start new game") == "Start new game",
+				"english locale restores UI strings")
 			# Smart respawn: nearest recorded safe spot, not the post office.
 			g._safe_spots.clear()
 			g._safe_spots.append({"pos": Vector3(10, 0, 10), "yaw": 0.5})

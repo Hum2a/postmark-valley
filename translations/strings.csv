@@ -1,0 +1,224 @@
+keys,en,qps
+  %s  (%dm),  %s  (%dm),[  %s  (%dm) ~~~]
+%d of %d sorted,%d of %d sorted,[%d óf %d sórtéd ~~~]
+"%s  •  %s  •  %s
+%s  •  Delivered: %d/%d
+Trust: %d  •  %s km/h","%s  •  %s  •  %s
+%s  •  Delivered: %d/%d
+Trust: %d  •  %s km/h","[%s  •  %s  •  %s
+%s  •  Délívéréd: %d/%d
+Trúst: %d  •  %s km/h ~~~~~~~~~~~~~~~]"
+"%s complete! (%d day(s) left in the week)
+
+Parcels delivered: %d
+Round time: %d:%02d
+Finished at: %s
+Village trust: %d
+Total deliveries: %d
+
+Tomorrow: %s","%s complete! (%d day(s) left in the week)
+
+Parcels delivered: %d
+Round time: %d:%02d
+Finished at: %s
+Village trust: %d
+Total deliveries: %d
+
+Tomorrow: %s","[%s cómplété! (%d dáy(s) léft ín thé wéék)
+
+Párcéls délívéréd: %d
+Róúnd tímé: %d:%02d
+Fíníshéd át: %s
+Víllágé trúst: %d
+Tótál délívéríés: %d
+
+Tómórrów: %s ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
+%s for %s,%s for %s,[%s fór %s ~~~]
+%s waves at you.,%s waves at you.,[%s wávés át yóú. ~~~~]
+%s — %s. New parcels are waiting at the post office.,%s — %s. New parcels are waiting at the post office.,[%s — %s. Néw párcéls áré wáítíng át thé póst óffícé. ~~~~~~~~~~~~~]
+%s — %s. Pick up today's parcels at the post office.,%s — %s. Pick up today's parcels at the post office.,[%s — %s. Píck úp tódáy's párcéls át thé póst óffícé. ~~~~~~~~~~~~~]
+%s — Chat with %s,%s — Chat with %s,[%s — Chát wíth %s ~~~~]
+%s — Deliver %s to %s,%s — Deliver %s to %s,[%s — Délívér %s tó %s ~~~~~]
+%s — Finish the round at the post office,%s — Finish the round at the post office,[%s — Fínísh thé róúnd át thé póst óffícé ~~~~~~~~~~]
+%s — Inspect the %s post box,%s — Inspect the %s post box,[%s — Ínspéct thé %s póst bóx ~~~~~~~]
+%s — Pick up today's parcels at the post office,%s — Pick up today's parcels at the post office,[%s — Píck úp tódáy's párcéls át thé póst óffícé ~~~~~~~~~~~]
+%s — Sort today's mail at the post office,%s — Sort today's mail at the post office,[%s — Sórt tódáy's máíl át thé póst óffícé ~~~~~~~~~~]
+"A cosy village postman game.
+Ride the round, deliver the parcels,
+watch the seasons change the routes.","A cosy village postman game.
+Ride the round, deliver the parcels,
+watch the seasons change the routes.","[Á cósy víllágé póstmán gámé.
+Rídé thé róúnd, délívér thé párcéls,
+wátch thé séásóns chángé thé róútés. ~~~~~~~~~~~~~~~~~~~~~~~~~]"
+Advance time 2 hours,Advance time 2 hours,[Ádváncé tímé 2 hóúrs ~~~~~]
+Already delivered — nicely done.,Already delivered — nicely done.,[Álréády délívéréd — nícély dóné. ~~~~~~~~]
+Auto-sort for me,Auto-sort for me,[Áútó-sórt fór mé ~~~~]
+Autosaving…,Autosaving…,[Áútósávíng… ~~~]
+"Autumn leaves on the paths — pretty, but slippery. Brake early.","Autumn leaves on the paths — pretty, but slippery. Brake early.","[Áútúmn léávés ón thé páths — prétty, bút slíppéry. Bráké éárly. ~~~~~~~~~~~~~~~]"
+Back at the post office.,Back at the post office.,[Báck át thé póst óffícé. ~~~~~~]
+Back on the road.,Back on the road.,[Báck ón thé róád. ~~~~]
+Bike %s: %s,Bike %s: %s,[Bíké %s: %s ~~~]
+Bike %s: change,Bike %s: change,[Bíké %s: chángé ~~~]
+Brambles took my fence again. Blackberries are the apology.,Brambles took my fence again. Blackberries are the apology.,[Brámblés tóók my féncé ágáín. Bláckbérríés áré thé ápólógy. ~~~~~~~~~~~~~~]
+Change season (test),Change season (test),[Chángé séásón (tést) ~~~~~]
+"Come winter, the pond freezes solid. Best shortcut in the village.","Come winter, the pond freezes solid. Best shortcut in the village.","[Cómé wíntér, thé pónd fréézés sólíd. Bést shórtcút ín thé víllágé. ~~~~~~~~~~~~~~~~]"
+Continue,Continue,[Cóntínúé ~~~]
+Continue slot %d — Day %d,Continue slot %d — Day %d,[Cóntínúé slót %d — Dáy %d ~~~~~~]
+"Day %d, fresh start. Parcels are at the post office.","Day %d, fresh start. Parcels are at the post office.","[Dáy %d, frésh stárt. Párcéls áré át thé póst óffícé. ~~~~~~~~~~~~~]"
+Day 1: Mabel is waiting by the green. Pick up parcels at the post office (follow the compass).,Day 1: Mabel is waiting by the green. Pick up parcels at the post office (follow the compass).,[Dáy 1: Mábél ís wáítíng by thé gréén. Píck úp párcéls át thé póst óffícé (fóllów thé cómpáss). ~~~~~~~~~~~~~~~~~~~~~~~]
+Day 2: the west lane residents are expecting post. Say hello as you pass.,Day 2: the west lane residents are expecting post. Say hello as you pass.,[Dáy 2: thé wést láné résídénts áré éxpéctíng póst. Sáy hélló ás yóú páss. ~~~~~~~~~~~~~~~~~~]
+Day 3: rain has flooded the riverside path — the bridge stays dry.,Day 3: rain has flooded the riverside path — the bridge stays dry.,[Dáy 3: ráín hás flóódéd thé rívérsídé páth — thé brídgé stáys dry. ~~~~~~~~~~~~~~~~]
+Day 4: halfway through the week. Trust opens shortcuts.,Day 4: halfway through the week. Trust opens shortcuts.,[Dáy 4: hálfwáy thróúgh thé wéék. Trúst ópéns shórtcúts. ~~~~~~~~~~~~~]
+"Day 5: leaves on the lanes. Brake early, ring the bell often.","Day 5: leaves on the lanes. Brake early, ring the bell often.","[Dáy 5: léávés ón thé lánés. Bráké éárly, ríng thé béll óftén. ~~~~~~~~~~~~~~~]"
+Day 6: frost on the hill. Slow and steady.,Day 6: frost on the hill. Slow and steady.,[Dáy 6: fróst ón thé híll. Slów ánd stéády. ~~~~~~~~~~]
+"Day 7: one last round. Make it count, postman.","Day 7: one last round. Make it count, postman.","[Dáy 7: óné lást róúnd. Máké ít cóúnt, póstmán. ~~~~~~~~~~~]"
+Deliver %s to %s (%s) — %d left,Deliver %s to %s (%s) — %d left,[Délívér %s tó %s (%s) — %d léft ~~~~~~~]
+Delivered to %s! %s.,Delivered to %s! %s.,[Délívéréd tó %s! %s. ~~~~~]
+Delivered to %s! Mabel has opened the garden gate for you.,Delivered to %s! Mabel has opened the garden gate for you.,[Délívéréd tó %s! Mábél hás ópénéd thé gárdén gáté fór yóú. ~~~~~~~~~~~~~~]
+Delivered to %s. %d to go.,Delivered to %s. %d to go.,[Délívéréd tó %s. %d tó gó. ~~~~~~]
+Drag (or tap) each letter to its pigeonhole. %s. Never timed.,Drag (or tap) each letter to its pigeonhole. %s. Never timed.,[Drág (ór táp) éách léttér tó íts pígéónhólé. %s. Névér tíméd. ~~~~~~~~~~~~~~~]
+"Ducks judge my gardening. Fairly, I admit.","Ducks judge my gardening. Fairly, I admit.","[Dúcks júdgé my gárdéníng. Fáírly, Í ádmít. ~~~~~~~~~~]"
+E — close,E — close,[É — clósé ~~~]
+Esc,Esc,[Ésc ~~~]
+"Evening is drawing in — lamps are lit, take your time.","Evening is drawing in — lamps are lit, take your time.","[Événíng ís dráwíng ín — lámps áré lít, táké yóúr tímé. ~~~~~~~~~~~~~]"
+Every parcel feels like a small festival.,Every parcel feels like a small festival.,[Évéry párcél fééls líké á smáll féstívál. ~~~~~~~~~~]
+Everyone's talking about the garden shortcut. You're one of us now.,Everyone's talking about the garden shortcut. You're one of us now.,[Évéryóné's tálkíng ábóút thé gárdén shórtcút. Yóú'ré óné óf ús nów. ~~~~~~~~~~~~~~~~]
+Explore the village,Explore the village,[Éxplóré thé víllágé ~~~~]
+"Foxgloves by the door, bees by the dozen. Mind both.","Foxgloves by the door, bees by the dozen. Mind both.","[Fóxglóvés by thé dóór, béés by thé dózén. Mínd bóth. ~~~~~~~~~~~~~]"
+"Free roam — the valley is yours, postman.","Free roam — the valley is yours, postman.","[Fréé róám — thé válléy ís yóúrs, póstmán. ~~~~~~~~~~]"
+Game loaded.,Game loaded.,[Gámé lóádéd. ~~~]
+Game saved.,Game saved.,[Gámé sávéd. ~~~]
+"Heard Mabel opened her gate for you. High honour, that.","Heard Mabel opened her gate for you. High honour, that.","[Héárd Mábél ópénéd hér gáté fór yóú. Hígh hónóúr, thát. ~~~~~~~~~~~~~]"
+Hill's a skating rink today. Walk her down if you must.,Hill's a skating rink today. Walk her down if you must.,[Híll's á skátíng rínk tódáy. Wálk hér dówn íf yóú múst. ~~~~~~~~~~~~~]
+"Hill's steeper than it looks. Keep pedalling, you'll get up her.","Hill's steeper than it looks. Keep pedalling, you'll get up her.","[Híll's stéépér thán ít lóóks. Kéép pédállíng, yóú'll gét úp hér. ~~~~~~~~~~~~~~~~]"
+How's the round treating you?,How's the round treating you?,[Hów's thé róúnd tréátíng yóú? ~~~~~~~]
+I keep a lantern lit for late rounds. Force of habit.,I keep a lantern lit for late rounds. Force of habit.,[Í kéép á lántérn lít fór láté róúnds. Fórcé óf hábít. ~~~~~~~~~~~~~]
+I pressed a stamp in my notebook. First delivery!,I pressed a stamp in my notebook. First delivery!,[Í présséd á stámp ín my nótébóók. Fírst délívéry! ~~~~~~~~~~~~]
+I wave at every bell. Tradition now.,I wave at every bell. Tradition now.,[Í wávé át évéry béll. Trádítíón nów. ~~~~~~~~~]
+LT,LT,[LT ~~~]
+Last parcel delivered! Head back to the post office.,Last parcel delivered! Head back to the post office.,[Lást párcél délívéréd! Héád báck tó thé póst óffícé. ~~~~~~~~~~~~~]
+Load game,Load game,[Lóád gámé ~~~]
+"Lovely, thanks","Lovely, thanks","[Lóvély, thánks ~~~]"
+Mail sorted! Pick up the satchel when you're ready.,Mail sorted! Pick up the satchel when you're ready.,[Máíl sórtéd! Píck úp thé sátchél whén yóú'ré réády. ~~~~~~~~~~~~]
+"Mill's quiet now, but the wheel still dreams.","Mill's quiet now, but the wheel still dreams.","[Míll's qúíét nów, bút thé whéél stíll dréáms. ~~~~~~~~~~~]"
+"Mind the puddles by my gate, they hide ambitions.","Mind the puddles by my gate, they hide ambitions.","[Mínd thé púddlés by my gáté, théy hídé ámbítíóns. ~~~~~~~~~~~~]"
+"Morning, dear! Parcels for the cottages today — mind how you go.","Morning, dear! Parcels for the cottages today — mind how you go.","[Mórníng, déár! Párcéls fór thé cóttágés tódáy — mínd hów yóú gó. ~~~~~~~~~~~~~~~~]"
+Mute,Mute,[Múté ~~~]
+My legs!,My legs!,[My légs! ~~~]
+"New corner of the valley, glad you're finding us.","New corner of the valley, glad you're finding us.","[Néw córnér óf thé válléy, glád yóú'ré fíndíng ús. ~~~~~~~~~~~~]"
+"New lane, same postman. You're a sight for sore eyes.","New lane, same postman. You're a sight for sore eyes.","[Néw láné, sámé póstmán. Yóú'ré á síght fór sóré éyés. ~~~~~~~~~~~~~]"
+"No harbour here, but the pond does its best.","No harbour here, but the pond does its best.","[Nó hárbóúr héré, bút thé pónd dóés íts bést. ~~~~~~~~~~~]"
+No mail for them today.,No mail for them today.,[Nó máíl fór thém tódáy. ~~~~~]
+No save file yet.,No save file yet.,[Nó sávé fílé yét. ~~~~]
+"Not that pigeonhole — no rush, try another.","Not that pigeonhole — no rush, try another.","[Nót thát pígéónhólé — nó rúsh, try ánóthér. ~~~~~~~~~~]"
+"Orchard cottage gets the most parcels. Seeds, mostly. And jam jars.","Orchard cottage gets the most parcels. Seeds, mostly. And jam jars.","[Órchárd cóttágé géts thé móst párcéls. Sééds, móstly. Ánd jám járs. ~~~~~~~~~~~~~~~~]"
+"POSTMARK VALLEY
+
+A cosy delivery week by Humza and Turtwig.
+Village, bike and residents built in Godot 4.
+Music and sounds: original synthesis.
+Thanks for riding the round.","POSTMARK VALLEY
+
+A cosy delivery week by Humza and Turtwig.
+Village, bike and residents built in Godot 4.
+Music and sounds: original synthesis.
+Thanks for riding the round.","[PÓSTMÁRK VÁLLÉY
+
+Á cósy délívéry wéék by Húmzá ánd Túrtwíg.
+Víllágé, bíké ánd résídénts búílt ín Gódót 4.
+Músíc ánd sóúnds: órígínál synthésís.
+Thánks fór rídíng thé róúnd. ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
+Parcel,Parcel,[Párcél ~~~]
+Parcels collected! Follow the compass to each cottage.,Parcels collected! Follow the compass to each cottage.,[Párcéls cólléctéd! Fóllów thé cómpáss tó éách cóttágé. ~~~~~~~~~~~~~]
+Paused,Paused,[Páúséd ~~~]
+Pick up %d parcels at the post office,Pick up %d parcels at the post office,[Píck úp %d párcéls át thé póst óffícé ~~~~~~~~~]
+"Pond's frozen, dear — straight across, mind the ducks.","Pond's frozen, dear — straight across, mind the ducks.","[Pónd's frózén, déár — stráíght ácróss, mínd thé dúcks. ~~~~~~~~~~~~~]"
+Postmark Valley,Postmark Valley,[Póstmárk Válléy ~~~]
+Quit to title,Quit to title,[Qúít tó títlé ~~~]
+Request complete! ,Request complete! ,[Réqúést cómplété!  ~~~~]
+Request: ,Request: ,[Réqúést:  ~~~]
+Requests: none yet — chat to neighbours.,Requests: none yet — chat to neighbours.,[Réqúésts: nóné yét — chát tó néíghbóúrs. ~~~~~~~~~~]
+Restart today,Restart today,[Réstárt tódáy ~~~]
+Resume,Resume,[Résúmé ~~~]
+Round Complete,Round Complete,[Róúnd Cómplété ~~~]
+Round done! Return to the post office,Round done! Return to the post office,[Róúnd dóné! Rétúrn tó thé póst óffícé ~~~~~~~~~]
+Satchel empty,Satchel empty,[Sátchél émpty ~~~]
+Satchel: ,Satchel: ,[Sátchél:  ~~~]
+Save game,Save game,[Sávé gámé ~~~]
+Save to slot %d,Save to slot %d,[Sávé tó slót %d ~~~]
+Saved to slot %d.,Saved to slot %d.,[Sávéd tó slót %d. ~~~~]
+Season: %s,Season: %s,[Séásón: %s ~~~]
+"Sheep don't care for bicycles. Or postmen. Or much, really.","Sheep don't care for bicycles. Or postmen. Or much, really.","[Shéép dón't cáré fór bícyclés. Ór póstmén. Ór múch, réálly. ~~~~~~~~~~~~~~]"
+Shop's open all day if you need a breather between rounds.,Shop's open all day if you need a breather between rounds.,[Shóp's ópén áll dáy íf yóú nééd á bréáthér bétwéén róúnds. ~~~~~~~~~~~~~~]
+Skip sorting today,Skip sorting today,[Skíp sórtíng tódáy ~~~~]
+"Slow rounds, warm tea. That's the secret.","Slow rounds, warm tea. That's the secret.","[Slów róúnds, wárm téá. Thát's thé sécrét. ~~~~~~~~~~]"
+Sort Today's Mail,Sort Today's Mail,[Sórt Tódáy's Máíl ~~~~]
+Sorting mini-game each morning,Sorting mini-game each morning,[Sórtíng míní-gámé éách mórníng ~~~~~~~]
+Sound off,Sound off,[Sóúnd óff ~~~]
+Sound on,Sound on,[Sóúnd ón ~~~]
+Space,Space,[Spácé ~~~]
+Stamp album: %d of %d found%s,Stamp album: %d of %d found%s,[Stámp álbúm: %d óf %d fóúnd%s ~~~~~~~]
+Stamp album: %d of %d lost stamps found,Stamp album: %d of %d lost stamps found,[Stámp álbúm: %d óf %d lóst stámps fóúnd ~~~~~~~~~]
+Start new game,Start new game,[Stárt néw gámé ~~~]
+Start next day,Start next day,[Stárt néxt dáy ~~~]
+Stonebridge has stood a hundred years. Post still finds us.,Stonebridge has stood a hundred years. Post still finds us.,[Stónébrídgé hás stóód á húndréd yéárs. Póst stíll fínds ús. ~~~~~~~~~~~~~~]
+"Sunday evening — the final delivery.
+
+A whole magical year in one week.
+%d deliveries, village trust %d, %d stamps found.
+
+The valley lights its windows for you, postman.
+
+%s
+
+Press on for free roam — no rounds, no clock, just the valley.","Sunday evening — the final delivery.
+
+A whole magical year in one week.
+%d deliveries, village trust %d, %d stamps found.
+
+The valley lights its windows for you, postman.
+
+%s
+
+Press on for free roam — no rounds, no clock, just the valley.","[Súndáy événíng — thé fínál délívéry.
+
+Á whólé mágícál yéár ín óné wéék.
+%d délívéríés, víllágé trúst %d, %d stámps fóúnd.
+
+Thé válléy líghts íts wíndóws fór yóú, póstmán.
+
+%s
+
+Préss ón fór fréé róám — nó róúnds, nó clóck, júst thé válléy. ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
+"Tea at mine when you're done, then.","Tea at mine when you're done, then.","[Téá át míné whén yóú'ré dóné, thén. ~~~~~~~~]"
+"That's the spirit, dear.","That's the spirit, dear.","[Thát's thé spírít, déár. ~~~~~~]"
+The %s post box. %s,The %s post box. %s,[Thé %s póst bóx. %s ~~~~]
+The garden gate's open for you now — mind my roses as you pass.,The garden gate's open for you now — mind my roses as you pass.,[Thé gárdén gáté's ópén fór yóú nów — mínd my rósés ás yóú páss. ~~~~~~~~~~~~~~~]
+"The riverside path floods something awful in spring rain. The bridge stays dry, though.","The riverside path floods something awful in spring rain. The bridge stays dry, though.","[Thé rívérsídé páth flóóds sóméthíng áwfúl ín spríng ráín. Thé brídgé stáys dry, thóúgh. ~~~~~~~~~~~~~~~~~~~~~]"
+Time: %s,Time: %s,[Tímé: %s ~~~]
+"Tutorial: follow the compass arrow to each cottage, press %s at the door.","Tutorial: follow the compass arrow to each cottage, press %s at the door.","[Tútóríál: fóllów thé cómpáss árrów tó éách cóttágé, préss %s át thé dóór. ~~~~~~~~~~~~~~~~~~]"
+"Tutorial: ride with W/S + A/D, steer to the post office, press %s to pick up parcels.","Tutorial: ride with W/S + A/D, steer to the post office, press %s to pick up parcels.","[Tútóríál: rídé wíth W/S + Á/D, stéér tó thé póst óffícé, préss %s tó píck úp párcéls. ~~~~~~~~~~~~~~~~~~~~~]"
+Tutorial: round done — ride back to the post office to finish the day.,Tutorial: round done — ride back to the post office to finish the day.,[Tútóríál: róúnd dóné — rídé báck tó thé póst óffícé tó fínísh thé dáy. ~~~~~~~~~~~~~~~~~]
+View from the summit bench is worth the climb. Best in the valley.,View from the summit bench is worth the climb. Best in the valley.,[Víéw fróm thé súmmít bénch ís wórth thé clímb. Bést ín thé válléy. ~~~~~~~~~~~~~~~~]
+Village journal — trust,Village journal — trust,[Víllágé jóúrnál — trúst ~~~~~]
+Volume,Volume,[Vólúmé ~~~]
+"W/S or arrow keys ride  •  A/D steer  •  Space brake
+E interact  •  B bell  •  R back on the road  •  Esc pause  •  M mute
+Controller: stick steer  •  RT pedal  •  LT brake  •  A interact  •  X bell","W/S or arrow keys ride  •  A/D steer  •  Space brake
+E interact  •  B bell  •  R back on the road  •  Esc pause  •  M mute
+Controller: stick steer  •  RT pedal  •  LT brake  •  A interact  •  X bell","[W/S ór árrów kéys rídé  •  Á/D stéér  •  Spácé bráké
+É íntéráct  •  B béll  •  R báck ón thé róád  •  Ésc páúsé  •  M múté
+Cóntróllér: stíck stéér  •  RT pédál  •  LT bráké  •  Á íntéráct  •  X béll ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
+W/S ride  •  A/D steer  •  Space brake  •  E interact  •  B bell  •  R post office  •  Esc pause,W/S ride  •  A/D steer  •  Space brake  •  E interact  •  B bell  •  R post office  •  Esc pause,[W/S rídé  •  Á/D stéér  •  Spácé bráké  •  É íntéráct  •  B béll  •  R póst óffícé  •  Ésc páúsé ~~~~~~~~~~~~~~~~~~~~~~~~]
+"Welcome back — day %d, %s.","Welcome back — day %d, %s.","[Wélcómé báck — dáy %d, %s. ~~~~~~]"
+Westfield wind could post a letter by itself.,Westfield wind could post a letter by itself.,[Wéstfíéld wínd cóúld póst á léttér by ítsélf. ~~~~~~~~~~~]
+Willow bends but never breaks. Bit like this village.,Willow bends but never breaks. Bit like this village.,[Wíllów bénds bút névér bréáks. Bít líké thís víllágé. ~~~~~~~~~~~~~]
+"Winter makes that hill a skating rink. Slow and steady, lad.","Winter makes that hill a skating rink. Slow and steady, lad.","[Wíntér mákés thát híll á skátíng rínk. Slów ánd stéády, lád. ~~~~~~~~~~~~~~~]"
+"Word travels fast — Mabel's gate, eh?","Word travels fast — Mabel's gate, eh?","[Wórd trávéls fást — Mábél's gáté, éh? ~~~~~~~~~]"
+You ring that bell and half the village looks up. It's nice.,You ring that bell and half the village looks up. It's nice.,[Yóú ríng thát béll ánd hálf thé víllágé lóóks úp. Ít's nícé. ~~~~~~~~~~~~~~~]
+You've a kind face. The village notices things like that.,You've a kind face. The village notices things like that.,[Yóú'vé á kínd fácé. Thé víllágé nótícés thíngs líké thát. ~~~~~~~~~~~~~~]
+"You've become part of this village, you know.","You've become part of this village, you know.","[Yóú'vé bécómé párt óf thís víllágé, yóú knów. ~~~~~~~~~~~]"
+the ending,the ending,[thé éndíng ~~~]
+the resident,the resident,[thé résídént ~~~]
+▤ %s pigeonhole,▤ %s pigeonhole,[▤ %s pígéónhólé ~~~]
+★ Lost stamp found: %s (%d of %d),★ Lost stamp found: %s (%d of %d),[★ Lóst stámp fóúnd: %s (%d óf %d) ~~~~~~~~]

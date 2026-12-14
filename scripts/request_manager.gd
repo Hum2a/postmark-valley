@@ -81,12 +81,12 @@ func handle_event(event: Dictionary) -> Array:
 
 func hud_text() -> String:
 	for request_id in active.keys():
-		return "Request: " + str(current_step(request_id).get("text", ""))
+		return tr("Request: ") + str(current_step(request_id).get("text", ""))
 	return ""
 
 func journal_text() -> String:
 	if active.is_empty() and completed.is_empty():
-		return "Requests: none yet — chat to neighbours."
+		return tr("Requests: none yet — chat to neighbours.")
 	var lines: Array[String] = ["Requests:"]
 	for request_id in active.keys():
 		lines.append("• %s — %s" % [str(definition(request_id).get("title", request_id)),

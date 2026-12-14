@@ -47,7 +47,7 @@ func season_route_count() -> int:
 	return n
 
 func album_text() -> String:
-	var lines: Array[String] = ["Stamp album: %d of %d lost stamps found" % [found(), total()]]
+	var lines: Array[String] = [tr("Stamp album: %d of %d lost stamps found") % [found(), total()]]
 	for entry in STAMPS:
 		lines.append("%s %s" % ["★" if is_collected(str(entry["id"])) else "☆",
 			str(entry.get("name", entry["id"]))])
@@ -58,7 +58,7 @@ func album_summary() -> String:
 	for entry in STAMPS:
 		if is_collected(str(entry["id"])):
 			names.append(str(entry.get("name", entry["id"])))
-	return "Stamp album: %d of %d found%s" % [found(), total(),
+	return tr("Stamp album: %d of %d found%s") % [found(), total(),
 		"" if names.is_empty() else " — " + ", ".join(names)]
 
 
