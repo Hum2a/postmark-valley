@@ -1,0 +1,137 @@
+{
+  "note": "Village lore text (#25). Signposts listed under placed_signs already exist in scripts/village_builder.gd (MUD-204); notice-board and shop-sign text is ready for placement. Original names only; placeholder resident names pending MUD-201.",
+  "village_name_lore": "Postmark Valley got its name from the post office, not the other way round: the valley was 'the valley past Stonebridge' until the first postmaster stamped every letter with a rose, a bridge and a bicycle, and the stamp became the address. Letters addressed simply to 'the postman, Postmark Valley' still arrive. They always have.",
+  "place_names": [
+    {
+      "name": "Village Green",
+      "lore": "Mown circle, signpost at its heart, ducks with right of way."
+    },
+    {
+      "name": "Brook Bridge",
+      "lore": "The dry way when the riverside path floods. Ruth waves from it; tradition now."
+    },
+    {
+      "name": "Mill Pond",
+      "lore": "No harbour, whatever Harbour View claims. Freezes solid in winter; best shortcut in the village."
+    },
+    {
+      "name": "Summit",
+      "lore": "Best view in the valley, says the sign. Old Tom painted it, so it must be true."
+    },
+    {
+      "name": "Mabel's Garden Gate",
+      "lore": "Opens for postmen the village trusts. Mind the roses; they've got opinions."
+    },
+    {
+      "name": "Riverside Path",
+      "lore": "Floods in spring. Blue bands on the marker posts show the waterline."
+    },
+    {
+      "name": "Hill Path",
+      "lore": "Icy in winter. The short way takes longer when it's wet."
+    },
+    {
+      "name": "West Lane",
+      "lore": "Willow shade and the valley's far corner. Wind could post a letter by itself."
+    }
+  ],
+  "placed_signs": [
+    "Riverside Path (floods in spring)",
+    "Mill Pond Crossing (winter ice)",
+    "Hill Path (icy in winter)",
+    "Post Office / Village Green",
+    "Post Office",
+    "Cottages",
+    "PARCELS",
+    "Summit — best view in the valley",
+    "Brook Bridge",
+    "Mill Pond",
+    "Mabel's Garden Gate"
+  ],
+  "signposts_to_place": [
+    {
+      "text": "West Lane — Willow Cottage, Westfield",
+      "where": "west lane entrance"
+    },
+    {
+      "text": "Stonebridge — mind the frost",
+      "where": "bridge approach"
+    },
+    {
+      "text": "Orchard & Shop — Priya's",
+      "where": "shop lane"
+    },
+    {
+      "text": "Lantern House — lit for late rounds",
+      "where": "south lane"
+    },
+    {
+      "text": "Miller's Rest — wheel resting",
+      "where": "mill track"
+    },
+    {
+      "text": "Foxglove Cottage — mind the bees",
+      "where": "east lane"
+    }
+  ],
+  "shop_signs": [
+    {
+      "where": "post office counter",
+      "text": "PARCELS — pick up here, no rush"
+    },
+    {
+      "where": "post office door",
+      "text": "Postmark Valley Post Office. Tea for postmen."
+    },
+    {
+      "where": "Priya's shop",
+      "text": "Orchard Shop — seeds, jam jars, quality control"
+    },
+    {
+      "where": "shop window",
+      "text": "Shorter hours in winter. Longer lists."
+    }
+  ],
+  "notice_board": [
+    {
+      "season": "spring",
+      "text": "Seed swap sign-up at Rose Cottage. Mabel is pretending not to organise it."
+    },
+    {
+      "season": "spring",
+      "text": "Riverside path flooded. Bridge is the way. — the Hartleys"
+    },
+    {
+      "season": "summer",
+      "text": "Lost: one hat, Westfield wind direction. Reward: gratitude. — Emrys"
+    },
+    {
+      "season": "summer",
+      "text": "Blackberries ripe at Bramble Cottage. Help yourself. — Noor"
+    },
+    {
+      "season": "autumn",
+      "text": "Jam jars wanted at the Orchard Shop. Clean ones, please. — Priya"
+    },
+    {
+      "season": "autumn",
+      "text": "Leaves on the lanes. Brake early. — Tom (weather book, page 12)"
+    },
+    {
+      "season": "winter",
+      "text": "Pond frozen. Crossing open. Mind the ducks. — the Wrens"
+    },
+    {
+      "season": "winter",
+      "text": "Lantern lit at Lantern House for late rounds. Always."
+    },
+    {
+      "season": "all",
+      "text": "New postman welcome. Ring the bell, we wave back. — Ruth"
+    },
+    {
+      "season": "all",
+      "text": "Notice board notices must have dates. You know who you are."
+    }
+  ]
+}
