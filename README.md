@@ -132,6 +132,19 @@ godot --headless --path . --export-release "Windows Desktop" builds/windows/post
 godot --headless --path . --export-release "Linux" builds/linux/postmark-valley.x86_64
 ```
 
+### A zip for playtesters
+
+One command builds the Windows game and a zip with a README (controls and
+how to send feedback). It does not upload the zip:
+
+```sh
+./deploy/playtest.sh          # Linux / macOS
+.\deploy\playtest.ps1         # Windows
+```
+
+The zip lands in `builds/playtest/`. Details, including an optional private
+GitHub draft (not a public release), are in `docs/playtest-builds.md`.
+
 ## Play in a browser (web build)
 
 The same game compiles to a web version (WebAssembly) that runs in a
