@@ -60,7 +60,8 @@ Postmark Valley needs Godot 4.7.2 stable, Standard build (not .NET):
 $Version = (& $GodotBin --version 2>$null | Select-Object -First 1)
 Write-Host "Using Godot: $GodotBin ($Version)"
 if ($Version -notlike "4.7.2*") {
-    Write-Host "Warning: this project is made with Godot 4.7.2 - other versions may not export cleanly."
+    Write-Host "Wrong Godot version: $Version. This project is pinned to Godot 4.7.2 stable (see docs/engine-version.md)."
+    exit 1
 }
 
 # --- Check export templates (only needed for building, not for the test) ----
