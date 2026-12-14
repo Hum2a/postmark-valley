@@ -62,6 +62,7 @@ jobs:
           ./build.sh web
           test -f builds/web/index.html
           test -f builds/web/index.wasm
+          test -f builds/web/version.json
 
       - name: Compress index.wasm (over the 25 MiB file limit raw)
         run: node deploy/compress-wasm.mjs
@@ -124,3 +125,10 @@ jobs:
           done
           echo "Smoke check FAILED: ${SITE} is not serving as expected."
           exit 1
+
+      - name: Boot-check the live site in headless Chromium
+        run: |
+          set -euo pipefail
+          npm install --no-save --no-package-lock playwright@1.57.0
+          npx playwright install --with-deps chromium
+          node deploy/smoke-boot.mjs --url "https://postmark.humza.website"
