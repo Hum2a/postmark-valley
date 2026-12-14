@@ -11,6 +11,11 @@ Actions workflow **Deploy** (`.github/workflows/deploy-cloudflare.yml`).
 Deploys only happen when someone starts them on purpose; pushing to main does
 not deploy.
 
+Pull requests and pushes to `main` do run the **CI** workflow
+(`.github/workflows/ci.yml`). It reuses the Deploy workflow's Godot 4.7.2
+download and checksum, runs `./build.sh test`, and fails unless the log
+contains `AUTOTEST PASS`. It does not deploy and needs no secrets.
+
 **When to deploy:** after your changes are merged to `main` and the autotest
 passes (`./build.sh test`).
 

@@ -1,0 +1,41 @@
+# Automatic checks. This workflow does not publish the game and does not
+# read any secrets. A green tick means ./build.sh test printed AUTOTEST PASS.
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  autotest:
+    name: Autotest
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Godot 4.7.2
+        uses: ./.github/actions/setup-godot
+        with:
+          version: "4.7.2"
+          templates: "false"
+
+      - name: Autotest
+        run: |
+          set -euo pipefail
+          ./build.sh test 2>&1 | tee "$RUNNER_TEMP/autotest.log"
+          if ! grep -q "AUTOTEST PASS" "$RUNNER_TEMP/autotest.log"; then
+            echo "The autotest did not print AUTOTEST PASS, so this check fails."
+            exit 1
+          fi
+          echo "CI autotest check passed."
