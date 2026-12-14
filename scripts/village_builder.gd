@@ -1,6 +1,6 @@
 # VillageBuilder — the whole village, built in code from simple shapes.
 # Cosy low-poly: pitched roofs, chimneys, glowing windows, trees, lamps,
-# a bridge, a pond, a hill with a summit bench, and three villagers.
+# a bridge, a pond, a hill with a summit bench, and the villagers.
 # Everything is original procedural geometry — no downloaded assets.
 # Returns refs Main needs: delivery points, markers, route blockers,
 # NPCs, and the materials/nodes that change with season and time of day.
@@ -953,6 +953,14 @@ func _people(village: Node3D) -> void:
 		["moss", "Moss", Vector3(12, 0, -31), Color(0.3, 0.5, 0.55), Color(0.3, 0.25, 0.2), Color(0.6, 0.42, 0.3), "bobble"],
 		["ruth", "Ruth", Vector3(-42, 0, 23), Color(0.7, 0.35, 0.35), Color(0.85, 0.83, 0.8), Color(0.9, 0.72, 0.58), "bun"],
 		["emrys", "Emrys", Vector3(-38, 0, -11), Color(0.4, 0.45, 0.65), Color(0.2, 0.16, 0.14), Color(0.72, 0.5, 0.38), "cap"],
+		# Household representatives (#269): dialogue/schedules already in
+		# data under these person_ids; household names only, first names
+		# pending MUD-201. Spots follow the other residents: in front of
+		# Brook Cottage (18, 12) and Pond Cottage (36, -32).
+		["hartleys", "the Hartleys", Vector3(16, 0, 7), Color(0.3, 0.55, 0.6),
+			Color(0.35, 0.25, 0.18), Color(0.9, 0.72, 0.58), "flatcap"],
+		["wrens", "the Wrens", Vector3(34, 0, -27), Color(0.45, 0.62, 0.38),
+			Color(0.5, 0.32, 0.2), Color(0.95, 0.8, 0.65), "ponytail"],
 	]
 	for entry in cast:
 		var node := _person(village, entry[2], entry[3], entry[4], entry[5], entry[6])
