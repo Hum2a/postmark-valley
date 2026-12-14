@@ -121,7 +121,9 @@ xvfb-run godot --path . --resolution 1280x720 \
 ### Building by hand (what the scripts do)
 
 Windows and Linux presets are committed in `export_presets.cfg`
-(single-file builds, game data embedded). The output folders must exist
+(single-file builds, game data embedded). What the Windows exe shows in
+Explorer (icon, name, company, version) is explained in
+`docs/export-metadata.md`. The output folders must exist
 first — Godot won't create them:
 
 ```sh
