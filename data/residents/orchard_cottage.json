@@ -10,9 +10,37 @@
       "Shop's open all day if you need a breather between rounds.",
       "Orchard cottage gets the most parcels. Seeds, mostly. And jam jars.",
       "Autumn leaves on the paths — pretty, but slippery. Brake early.",
-      "You ring that bell and half the village looks up. It's nice."
+      "You ring that bell and half the village looks up. It's nice.",
+      "Six jars, one invoice, no queue. A good morning.",
+      "If it's seeds, it's for me. If it's jam jars, also me."
     ],
-    "gate_line": "Everyone's talking about the garden shortcut. You're one of us now."
+    "gate_line": "Everyone's talking about the garden shortcut. You're one of us now.",
+    "conditional_lines": [
+      {
+        "season": "spring",
+        "text": "Blossom's out. Orders double, tempers don't."
+      },
+      {
+        "season": "summer",
+        "text": "Checkout bell's had a workout today."
+      },
+      {
+        "season": "autumn",
+        "text": "Crates at the shed, mind the wasps. They pay no rent."
+      },
+      {
+        "season": "winter",
+        "text": "Shorter hours, longer lists. Winter shopping, eh?"
+      },
+      {
+        "min_trust": 2,
+        "text": "You count parcels like I count jars. Carefully."
+      },
+      {
+        "min_trust": 4,
+        "text": "Took an afternoon off. Shop survived. So did I."
+      }
+    ]
   },
   "story_days": [
     4

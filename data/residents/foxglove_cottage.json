@@ -9,9 +9,37 @@
     "name": "Ivy",
     "lines": [
       "Foxgloves by the door, bees by the dozen. Mind both.",
-      "I pressed a stamp in my notebook. First delivery!"
+      "I pressed a stamp in my notebook. First delivery!",
+      "Notebook's filling up. Firsts everywhere this year.",
+      "Bees are busy, foxgloves are tall. Mind both, as ever."
     ],
-    "gate_line": "Word travels fast \u2014 Mabel's gate, eh?"
+    "gate_line": "Word travels fast — Mabel's gate, eh?",
+    "conditional_lines": [
+      {
+        "season": "spring",
+        "text": "Seedlings up. First true leaves — in the book."
+      },
+      {
+        "season": "summer",
+        "text": "Foxglove spires taller than me. Nearly."
+      },
+      {
+        "season": "autumn",
+        "text": "Seed heads rattling. Next year's garden, sorted."
+      },
+      {
+        "season": "winter",
+        "text": "Notebook by the fire. Planning spring already."
+      },
+      {
+        "min_trust": 2,
+        "text": "Your first delivery's in the book. Page one."
+      },
+      {
+        "min_trust": 4,
+        "text": "Book's nearly full. Good year, postman. Good year."
+      }
+    ]
   },
   "story_days": [
     6

@@ -9,9 +9,37 @@
     "name": "Felix",
     "lines": [
       "I keep a lantern lit for late rounds. Force of habit.",
-      "Mind the puddles by my gate, they hide ambitions."
+      "Mind the puddles by my gate, they hide ambitions.",
+      "Lantern's lit. Late round or not, it's lit.",
+      "Puddles by the gate have ambitions again."
     ],
-    "gate_line": "Word travels fast \u2014 Mabel's gate, eh?"
+    "gate_line": "Word travels fast — Mabel's gate, eh?",
+    "conditional_lines": [
+      {
+        "season": "spring",
+        "text": "Evenings stretch. Lantern waits a bit longer."
+      },
+      {
+        "season": "summer",
+        "text": "Barely dark at all. Lantern's mostly for company."
+      },
+      {
+        "season": "autumn",
+        "text": "Lit by tea-time now. Proper cosy."
+      },
+      {
+        "season": "winter",
+        "text": "Lit all day and proud of it. Mind the ice."
+      },
+      {
+        "min_trust": 2,
+        "text": "Bridge could use a lantern too. Been thinking."
+      },
+      {
+        "min_trust": 4,
+        "text": "Second lantern's up at the bridge. Your idea, officially."
+      }
+    ]
   },
   "story_days": [
     3

@@ -3,6 +3,58 @@
   "home_id": "pond_cottage",
   "home_name": "Pond Cottage",
   "resident_name": "the Wrens",
-  "person_id": "",
-  "dialogue": {}
+  "person_id": "wrens",
+  "dialogue": {
+    "name": "the Wrens",
+    "lines": [
+      "Pond's flat calm. Counted nine, tenth was a leaf.",
+      "Blackberries by the bank. Help yourself, postman.",
+      "Boardwalk's dry today. Rare treat."
+    ],
+    "gate_line": "Word travels fast — Mabel's gate, eh?",
+    "conditional_lines": [
+      {
+        "season": "spring",
+        "text": "Dawn counts and frogspawn. Spring at the pond."
+      },
+      {
+        "season": "summer",
+        "text": "Shade by the bank. Longer breaks, earned."
+      },
+      {
+        "season": "autumn",
+        "text": "Migration notes. Visitors heading south."
+      },
+      {
+        "season": "winter",
+        "text": "Pond's frozen. Straight across, mind the ducks."
+      },
+      {
+        "min_trust": 2,
+        "text": "Notebook's filling. Your counts are in it too."
+      },
+      {
+        "min_trust": 4,
+        "text": "Joint record's done. Both counts credited, properly."
+      }
+    ]
+  },
+  "story_days": [
+    3
+  ],
+  "schedule": [
+    {
+      "from_hour": 8,
+      "place": "home"
+    },
+    {
+      "from_hour": 12,
+      "place": "green"
+    },
+    {
+      "from_hour": 16,
+      "place": "home"
+    }
+  ],
+  "dialogue_note": "Household voice; individual first names proposed in MUD-201, unapproved. No NPC body in village_builder cast yet."
 }

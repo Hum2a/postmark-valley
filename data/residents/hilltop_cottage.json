@@ -10,13 +10,35 @@
       "Hill's steeper than it looks. Keep pedalling, you'll get up her.",
       "Sheep don't care for bicycles. Or postmen. Or much, really.",
       "Winter makes that hill a skating rink. Slow and steady, lad.",
-      "View from the summit bench is worth the climb. Best in the valley."
+      "View from the summit bench is worth the climb. Best in the valley.",
+      "Signs point where they pointed yesterday. Mostly.",
+      "Bench at the top. Sit a minute. Hill won't mind."
     ],
     "gate_line": "Heard Mabel opened her gate for you. High honour, that.",
     "conditional_lines": [
       {
         "season": "winter",
         "text": "Hill's a skating rink today. Walk her down if you must."
+      },
+      {
+        "season": "spring",
+        "text": "Mud on the short way. Long way's quicker, trust me."
+      },
+      {
+        "season": "summer",
+        "text": "Dry paths, long light. Make hay, postman."
+      },
+      {
+        "season": "autumn",
+        "text": "Signs rattle in this wind. One'll need paint by spring."
+      },
+      {
+        "min_trust": 2,
+        "text": "Map's nearly done. Your corrections helped, mind."
+      },
+      {
+        "min_trust": 4,
+        "text": "Map's yours when I'm done with it. Don't argue."
       }
     ]
   },

@@ -9,9 +9,37 @@
     "name": "Ada",
     "lines": [
       "New lane, same postman. You're a sight for sore eyes.",
-      "Willow bends but never breaks. Bit like this village."
+      "Willow bends but never breaks. Bit like this village.",
+      "Willow's showing green again. First on the lane.",
+      "Lane's quiet, but it's never lonely. Not with the round."
     ],
-    "gate_line": "Word travels fast \u2014 Mabel's gate, eh?"
+    "gate_line": "Word travels fast — Mabel's gate, eh?",
+    "conditional_lines": [
+      {
+        "season": "spring",
+        "text": "Catkins everywhere. The willow's showing off."
+      },
+      {
+        "season": "summer",
+        "text": "Shade under the willow beats any parasol."
+      },
+      {
+        "season": "autumn",
+        "text": "Leaves down, lane gold. Sweeping can wait."
+      },
+      {
+        "season": "winter",
+        "text": "Bare branches, early lamp. Cosy enough."
+      },
+      {
+        "min_trust": 2,
+        "text": "West lane feels known now. That's your doing."
+      },
+      {
+        "min_trust": 4,
+        "text": "Cutting's ready for the post office yard. Plant it deep."
+      }
+    ]
   },
   "story_days": [
     2
