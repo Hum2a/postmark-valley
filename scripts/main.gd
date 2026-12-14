@@ -765,13 +765,15 @@ func _respawn() -> void:
 # --- objectives & interaction --------------------------------------------------
 
 func objective() -> Dictionary:
-	# {text, position} — the one thing the compass points at.
+	# {text, position, kind} — the one thing the compass points at. The
+	# ◆/▼ glyph matches the world marker's shape (#264), so the HUD and
+	# the marker agree without relying on colour.
 	if delivery_manager.is_round_complete():
-		return {"text": tr("Round done! Return to the post office"),
-			"position": village["pickup_point"]}
+		return {"text": "◆ " + tr("Round done! Return to the post office"),
+			"position": village["pickup_point"], "kind": "return"}
 	if delivery_manager.can_pick_up():
-		return {"text": tr("Pick up %d parcels at the post office") % delivery_manager.parcels_total(),
-			"position": village["pickup_point"]}
+		return {"text": "◆ " + tr("Pick up %d parcels at the post office") % delivery_manager.parcels_total(),
+			"position": village["pickup_point"], "kind": "pickup"}
 	var best_id := ""
 	var best_dist := INF
 	for home_id in delivery_manager.remaining_targets():
@@ -781,12 +783,13 @@ func objective() -> Dictionary:
 			best_dist = dist
 			best_id = home_id
 	if best_id != "":
-		return {"text": tr("Deliver %s to %s (%s) — %d left") % [
+		return {"text": "▼ " + tr("Deliver %s to %s (%s) — %d left") % [
 			delivery_manager.mail_display(best_id),
 			delivery_manager.home_name(best_id), delivery_manager.resident_name(best_id),
 			delivery_manager.remaining_targets().size()],
-			"position": village["delivery_points"][best_id]}
-	return {"text": tr("Explore the village"), "position": village["pickup_point"]}
+			"position": village["delivery_points"][best_id], "kind": "deliver"}
+	return {"text": tr("Explore the village"), "position": village["pickup_point"],
+		"kind": "explore"}
 
 
 # Interaction v2 (MUD-192): gather every candidate in range, then choose by
@@ -1061,9 +1064,15 @@ func _refresh_markers() -> void:
 		var show: bool = delivery_manager.todays_targets.has(home_id) \
 			and not delivery_manager.delivered.get(home_id, false) \
 			and delivery_manager.picked_up_today
-		(markers[home_id] as Node3D).visible = show
+		var marker := markers[home_id] as Node3D
+		marker.visible = show
+		# Label names the mail (icon + words), matching the objective text.
+		(marker.get_meta("marker_label") as Label3D).text = "▼ %s %s" % [
+			tr("DELIVER"), delivery_manager.mail_display(home_id)]
 	var pickup_marker: Node3D = village["pickup_marker"]
 	pickup_marker.visible = delivery_manager.can_pick_up() or delivery_manager.is_round_complete()
+	(pickup_marker.get_meta("marker_label") as Label3D).text = "◆ " + (
+		tr("RETURN") if delivery_manager.is_round_complete() else tr("PICK UP"))
 	bike.call("set_mail_items", delivery_manager.satchel_mail(), delivery_manager.MAIL_TYPES)
 
 

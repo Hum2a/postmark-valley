@@ -1,6 +1,8 @@
 # Godot
 .godot/
 builds/*
+# Playwright is installed by the deploy boot check. Never commit it.
+node_modules/
 !builds/.godotignore
 # Note: *.import files ARE committed on purpose (Godot needs them).
 # Saves (local only)

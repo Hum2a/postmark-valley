@@ -329,36 +329,67 @@ func _window_material() -> StandardMaterial3D:
 	return refs["window_material"]
 
 
-func _marker(parent: Node3D, pos: Vector3, colour: Color) -> Node3D:
-	# Floating parcel + light beacon: readable from across the village.
+func _marker(parent: Node3D, pos: Vector3, colour: Color, kind: String) -> Node3D:
+	# Floating icon + light beacon + text label (#264): pickup and delivery
+	# markers differ by shape and words, not colour alone, so they stay
+	# distinguishable in greyscale / for colour-blind players.
+	#   pickup  = ◆ diamond icon, round beacon, "PICK UP"/"RETURN" label
+	#   deliver = ▼ pin over a parcel, square beacon, "DELIVER …" label
+	# Main._refresh_markers keeps the label text current.
 	var group := Node3D.new()
+	group.name = "Marker_" + kind
 	group.position = pos
 	parent.add_child(group)
 	var parcel := Node3D.new()
 	parcel.name = "Parcel"
 	parcel.position = Vector3(0, 1.5, 0)
 	group.add_child(parcel)
-	_box(parcel, Vector3(0.72, 0.55, 0.72), Vector3.ZERO, Color(0.78, 0.6, 0.38))
-	_box(parcel, Vector3(0.76, 0.14, 0.2), Vector3.ZERO, Color(0.62, 0.45, 0.28))
-	_box(parcel, Vector3(0.2, 0.14, 0.76), Vector3(0, 0.02, 0), Color(0.62, 0.45, 0.28))
+	var icon_colour := colour.darkened(0.45)  # reads in greyscale too
+	if kind == "pickup":
+		_cone(parcel, 0.55, 0.8, Vector3(0, 0.4, 0), icon_colour)
+		var lower := _cone(parcel, 0.55, 0.8, Vector3(0, -0.4, 0), icon_colour)
+		lower.rotation.x = PI
+	else:
+		_box(parcel, Vector3(0.72, 0.55, 0.72), Vector3.ZERO, Color(0.78, 0.6, 0.38))
+		_box(parcel, Vector3(0.76, 0.14, 0.2), Vector3.ZERO, Color(0.62, 0.45, 0.28))
+		_box(parcel, Vector3(0.2, 0.14, 0.76), Vector3(0, 0.02, 0), Color(0.62, 0.45, 0.28))
+		var pin := _cone(parcel, 0.45, 0.75, Vector3(0, 0.78, 0), icon_colour)
+		pin.rotation.x = PI  # ▼ pointing down at the parcel/door
 	group.set_meta("parcel", parcel)
+	group.set_meta("marker_kind", kind)
+	group.set_meta("marker_shape", "diamond" if kind == "pickup" else "pin")
+	var label := _label(group, "PICK UP" if kind == "pickup" else "DELIVER",
+		Vector3(0, 3.1, 0), 0.5)
+	label.name = "MarkerLabel"
+	label.no_depth_test = true  # readable like the beacon, through rooftops
+	# Dark text, white halo: legible against pale walls and dark roofs alike.
+	label.modulate = Color(0.1, 0.09, 0.07)
+	label.outline_size = 18
+	label.outline_modulate = Color(1, 1, 1, 0.95)
+	group.set_meta("marker_label", label)
 	var beacon_mat := StandardMaterial3D.new()
 	beacon_mat.albedo_color = Color(colour.r, colour.g, colour.b, 0.10)
 	beacon_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	beacon_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	beacon_mat.no_depth_test = true
 	var beacon := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.34
-	cyl.bottom_radius = 0.55
-	cyl.height = 7.5
-	cyl.radial_segments = 16
-	beacon.mesh = cyl
+	if kind == "pickup":
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.34
+		cyl.bottom_radius = 0.55
+		cyl.height = 7.5
+		cyl.radial_segments = 16
+		beacon.mesh = cyl
+	else:
+		var column := BoxMesh.new()
+		column.size = Vector3(0.72, 7.5, 0.72)
+		beacon.mesh = column
 	beacon.position = Vector3(0, 3.75, 0)
 	beacon.material_override = beacon_mat
 	beacon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	group.add_child(beacon)
 	group.set_meta("beacon", beacon)
+	group.set_meta("beacon_shape", "round" if kind == "pickup" else "square")
 	group.set_meta("beacon_material", beacon_mat)
 	group.set_meta("base_y", pos.y)
 	return group
@@ -535,7 +566,7 @@ func _post_office(village: Node3D) -> void:
 			Vector3(-3.2 + float(i % 2) * 0.9, 0.3 + float(i / 2) * 0.62, -13.7),
 			Color(0.78, 0.6, 0.38))
 		parcel.rotation.y = float(i) * 0.35
-	var marker := _marker(village, Vector3(0, 0, -12.6), Color(1.0, 0.78, 0.25))
+	var marker := _marker(village, Vector3(0, 0, -12.6), Color(1.0, 0.78, 0.25), "pickup")
 	marker.name = "PickupMarker"
 	refs["pickup_point"] = Vector3(0, 0, -12.6)
 	refs["pickup_marker"] = marker
@@ -595,7 +626,7 @@ func _homes(village: Node3D) -> void:
 			Color(0.78, 0.22, 0.2), true)
 		var door := pos + Vector3(0, 0, -3.6)
 		delivery_points[home[0]] = door
-		markers[home[0]] = _marker(village, door, Color(0.45, 0.95, 0.55))
+		markers[home[0]] = _marker(village, door, Color(0.45, 0.95, 0.55), "deliver")
 		# Front garden: low hedge, gate posts, flowers.
 		for sx in [-2.6, 2.6]:
 			var hedge := _box(village, Vector3(2.6, 0.75, 0.7), pos + Vector3(sx, 0.38, -4.6),

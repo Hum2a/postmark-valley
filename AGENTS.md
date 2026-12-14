@@ -11,6 +11,11 @@ Actions workflow **Deploy** (`.github/workflows/deploy-cloudflare.yml`).
 Deploys only happen when someone starts them on purpose; pushing to main does
 not deploy.
 
+Pull requests and pushes to `main` do run the **CI** workflow
+(`.github/workflows/ci.yml`). It reuses the Deploy workflow's Godot 4.7.2
+download and checksum, runs `./build.sh test`, and fails unless the log
+contains `AUTOTEST PASS`. It does not deploy and needs no secrets.
+
 **When to deploy:** after your changes are merged to `main` and the autotest
 passes (`./build.sh test`).
 
@@ -28,10 +33,11 @@ Actions → Deploy → Run workflow → `main`, or
 
 **What success looks like:** the script prints `Result: success` and
 `Deploy succeeded`, and exits with code 0. The workflow ends with a smoke
-check of the live site (`/`, `/index.wasm` served brotli-compressed as
-`application/wasm`, and `/index.pck` must all return 200), so a green run
-means the site is actually serving. Any failure exits non-zero and prints the
-run URL.
+check of the live site. `/`, `/index.wasm` (brotli-compressed as
+`application/wasm`) and `/index.pck` must all return 200, and a headless
+Chromium browser must load the page, see the version stamp, and see the
+Godot engine start. A green run means the site is actually serving a build
+that boots. Any failure exits non-zero and prints the run URL.
 
 **Game code never needs touching for deploys.** The workflow builds the web
 export itself in CI from `main`.
