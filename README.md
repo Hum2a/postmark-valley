@@ -108,7 +108,7 @@ With Godot on your PATH as `godot`, from the repo folder:
 ```sh
 godot --path .            # play the game
 godot --path . --editor   # open the project in the editor
-godot --headless --path . -- --autotest   # 55 checks, prints AUTOTEST PASS
+godot --headless --path . -- --autotest   # 200+ checks, prints AUTOTEST PASS
 ```
 
 Screenshots of the real game (needs a display or Xvfb):
