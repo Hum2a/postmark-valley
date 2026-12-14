@@ -85,7 +85,7 @@ say "Importing project assets..."
 
 # --- Autotest ---------------------------------------------------------------
 if [ "$WANT" = "all" ] || [ "$WANT" = "test" ]; then
-  say "Running the autotest (55 checks, about 20 seconds)..."
+  say "Running the autotest (200+ checks, about a minute)..."
   if ! "$GODOT_BIN" --headless --path "$ROOT" -- --autotest; then
     die "The autotest FAILED — see the AUTOTEST lines above. Nothing was built."
   fi
