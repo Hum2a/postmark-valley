@@ -191,6 +191,14 @@ publish it on purpose with one button.
    **Run workflow** button.
 4. Wait for the green tick (about 5 minutes), then open the site.
 
+**Checks on every pull request.** The **CI** workflow
+(`.github/workflows/ci.yml`) runs by itself when someone opens a pull
+request, and again when that work lands on `main`. It downloads the same
+Godot 4.7.2 editor the Deploy workflow uses, checks the official checksum,
+and runs `./build.sh test`. The tick stays red unless the game prints
+`AUTOTEST PASS`. CI does not publish the site and does not use any secrets.
+Publishing is still the separate Deploy button below.
+
 **What that workflow does** (`.github/workflows/deploy-cloudflare.yml`):
 
 1. Downloads Godot 4.7.2 (Standard) and its export templates from the
