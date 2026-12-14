@@ -53,7 +53,7 @@ VERSION="$("$GODOT_BIN" --version 2>/dev/null | head -n 1)"
 say "Using Godot: $GODOT_BIN ($VERSION)"
 case "$VERSION" in
   4.7.2*) ;;
-  *) say "Warning: this project is made with Godot 4.7.2 — other versions may not export cleanly." ;;
+  *) die "Wrong Godot version: $VERSION. This project is pinned to Godot 4.7.2 stable (see docs/engine-version.md). Download it from https://godotengine.org/download/archive/4.7.2-stable/ and point GODOT at it." ;;
 esac
 
 # --- Check export templates (only needed for building, not for the test) ----
