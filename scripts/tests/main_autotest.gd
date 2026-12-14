@@ -47,6 +47,23 @@ func _autotest_tick() -> void:
 			_autotest_check(g._blocker_is_solid(g.village["pond_blocker"]), "pond wall blocks the crossing")
 			_autotest_check(targets.size() == 3, "three delivery targets today")
 			_autotest_check(g.objective()["text"].contains("Pick up"), "objective points at pickup")
+			# Colour-blind safe markers (#264): shape + label, not colour alone.
+			var pickup_marker = g.village["pickup_marker"]
+			var delivery_marker = g.village["parcel_markers"][targets[0]]
+			_autotest_check(pickup_marker.get_meta("marker_kind") == "pickup"
+				and pickup_marker.get_meta("marker_shape") == "diamond"
+				and pickup_marker.get_meta("beacon_shape") == "round",
+				"pickup marker is a diamond with a round beacon")
+			_autotest_check(delivery_marker.get_meta("marker_kind") == "deliver"
+				and delivery_marker.get_meta("marker_shape") == "pin"
+				and delivery_marker.get_meta("beacon_shape") == "square",
+				"delivery marker is a pin with a square beacon")
+			_autotest_check((pickup_marker.get_meta("marker_label") as Label3D).text.contains("PICK UP")
+				and (delivery_marker.get_meta("marker_label") as Label3D).text.contains("DELIVER"),
+				"markers carry distinct text labels")
+			_autotest_check(g.objective()["kind"] == "pickup"
+				and g.objective()["text"].begins_with("◆"),
+				"objective glyph matches the pickup marker shape")
 			_autotest_check(g.audio._streams.has("music") and g.audio._streams.has("bell"),
 				"synthesised music and bell exist")
 			for bus_name in ["Master", "Music", "SFX", "Ambience", "UI", "Voice"]:
@@ -62,6 +79,11 @@ func _autotest_tick() -> void:
 			g._interact()
 			_autotest_check(g.delivery_manager.parcels_in_satchel == 3, "pickup via interact gives 3 parcels")
 			_autotest_check(g.objective()["text"].contains("Deliver") and g.objective()["text"].contains("to "), "objective switches to delivery")
+			_autotest_check(g.objective()["kind"] == "deliver"
+				and g.objective()["text"].begins_with("▼")
+				and g.village["parcel_markers"][targets[0]].visible
+				and (g.village["parcel_markers"][targets[0]].get_meta("marker_label") as Label3D).text.contains("DELIVER"),
+				"delivery objective glyph and marker label agree")
 		2:
 			g._teleport_bike(g.village["delivery_points"][targets[0]])
 			g._interact()
@@ -80,6 +102,10 @@ func _autotest_tick() -> void:
 			g._interact()
 			_autotest_check(g.delivery_manager.is_round_complete(), "round complete after 3 deliveries")
 			_autotest_check(g.objective()["text"].contains("Return"), "objective sends you back")
+			_autotest_check(g.objective()["kind"] == "return"
+				and g.village["pickup_marker"].visible
+				and (g.village["pickup_marker"].get_meta("marker_label") as Label3D).text.contains("RETURN"),
+				"post-office marker label switches to RETURN")
 		5:
 			_autotest_check(g._gate_angle < -0.15, "garden gate visibly swings open")
 			g._teleport_bike(g.village["pickup_point"])
