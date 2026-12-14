@@ -198,6 +198,7 @@ var _feel_climbed: bool = false
 
 
 func _ready() -> void:
+	var measure_startup := "--startup-benchmark" in OS.get_cmdline_user_args()
 	seed(20261212)
 	_setup_input()
 	_load_accessibility_settings()
@@ -214,7 +215,9 @@ func _ready() -> void:
 	_setup_lighting()
 	var builder := VillageBuilderScript.new()
 	add_child(builder)
+	var village_start := Time.get_ticks_usec() if measure_startup else 0
 	village = builder.build(self)
+	var village_usec := Time.get_ticks_usec() - village_start if measure_startup else 0
 	bike = BIKE_SCENE.instantiate()
 	bike.name = "PlayerBike"
 	add_child(bike)
@@ -253,6 +256,9 @@ func _ready() -> void:
 		pass
 	else:
 		audio.start_music()
+	if measure_startup:
+		print("STARTUP village_usec=%d title_ready_usec=%d" % [village_usec, Time.get_ticks_usec()])
+		get_tree().quit()
 
 
 # --- scripts/ui/hud.gd (MUD-178 split; wrappers keep call sites unchanged) ---
