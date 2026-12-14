@@ -33,10 +33,11 @@ Actions → Deploy → Run workflow → `main`, or
 
 **What success looks like:** the script prints `Result: success` and
 `Deploy succeeded`, and exits with code 0. The workflow ends with a smoke
-check of the live site (`/`, `/index.wasm` served brotli-compressed as
-`application/wasm`, and `/index.pck` must all return 200), so a green run
-means the site is actually serving. Any failure exits non-zero and prints the
-run URL.
+check of the live site. `/`, `/index.wasm` (brotli-compressed as
+`application/wasm`) and `/index.pck` must all return 200, and a headless
+Chromium browser must load the page, see the version stamp, and see the
+Godot engine start. A green run means the site is actually serving a build
+that boots. Any failure exits non-zero and prints the run URL.
 
 **Game code never needs touching for deploys.** The workflow builds the web
 export itself in CI from `main`.
