@@ -136,9 +136,27 @@ func _autotest_tick() -> void:
 				g._interact()
 				_autotest_check(not g._dialogue_open and g.state == GameState.PLAYING,
 					"chat closes for " + household[1])
+			# Exercise the clock with controlled elapsed time, independent of headless FPS.
+			var clock_day: int = g.day_cycle.day
+			var before: float = g._play_time_by_day.get(str(clock_day), 0.0)
+			g._record_play_time(61.0)
+			g.day_cycle.day = clock_day + 1
+			var next_day_before: float = g._play_time_by_day.get(str(clock_day + 1), 0.0)
+			g._record_play_time(12.0)
+			_autotest_check(is_equal_approx(g._play_time_by_day[str(clock_day)], before + 61.0)
+				and is_equal_approx(g._play_time_by_day[str(clock_day + 1)], next_day_before + 12.0),
+				"active time is counted separately for each day")
+			g.day_cycle.day = clock_day
 			# Pause and resume.
 			g._set_paused(true)
 			_autotest_check(g.state == GameState.PAUSED, "pause opens")
+			g._record_play_time(600.0)
+			_autotest_check(is_equal_approx(g._play_time_by_day[str(clock_day)], before + 61.0),
+				"paused time is not added to playtest timing")
+			if OS.is_debug_build():
+				_autotest_check(g._journal_label.text.contains(g.debug_play_time_summary())
+					and g.debug_play_time_summary().contains("Day %d:" % (clock_day + 1)),
+					"debug pause journal shows per-day timing")
 			g._set_paused(false)
 			_autotest_check(g.state == GameState.PLAYING, "pause resumes")
 			# MUD-197: transition table refuses nonsense, allows story modes.
@@ -191,7 +209,12 @@ func _autotest_tick() -> void:
 			g.delivery_manager.reset_game()
 			g.season_manager.set_season(g.SeasonManagerScript.Season.SPRING)
 			g._teleport_bike(Vector3(-30, 0, 30))
+			var stored_timing: Dictionary = SaveSystemScript.read_slot(g.current_slot).get("game", {}).get("play_time_by_day", {})
+			g._restore_play_time_by_day(null)
+			_autotest_check(g._play_time_by_day.is_empty(), "missing timing in old saves defaults to empty")
 			_autotest_check(g.load_game(), "load game")
+			_autotest_check(not stored_timing.is_empty() and g._play_time_by_day == stored_timing,
+				"slot reload restores the recorded playtest timing")
 			_autotest_check(g.day_cycle.day == saved_day, "load restores the day")
 			_autotest_check(g.delivery_manager.trust >= 3 and g.delivery_manager.trust_for("rose_cottage") >= 1, "load restores trust")
 			_autotest_check(g.season_manager.current_season == g.SeasonManagerScript.Season.WINTER,
