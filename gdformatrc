@@ -1,0 +1,9 @@
+excluded_directories: !!set
+  .git: null
+  .godot: null
+  addons: null
+  builds: null
+  node_modules: null
+line_length: 100
+safety_checks: null
+use_spaces: null
