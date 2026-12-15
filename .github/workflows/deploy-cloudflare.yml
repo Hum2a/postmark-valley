@@ -53,6 +53,9 @@ jobs:
       - name: Compress index.wasm (over the 25 MiB file limit raw)
         run: node deploy/compress-wasm.mjs
 
+      - name: Reject any uploaded file of 25 MiB or larger
+        run: node deploy/check-upload-size.mjs builds/web
+
       - name: Check required secrets
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
