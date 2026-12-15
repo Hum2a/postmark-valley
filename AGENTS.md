@@ -93,3 +93,20 @@ In this repo only `grokbot:mudkip` applies.
 - Deploys are dispatch-only (`./deploy/deploy.sh`, see "Deploying" above) and only happen when Humza asks.
 - In the notes above, Mudkip = Grok and Turtwig = Muse.
 - Infrastructure work must not change game code, scripts or scenes; flag game-side needs in a new `agent:muse` issue.
+
+## Bug triage (Mudkip)
+
+Bug reports use the **Bug report** template in `.github/ISSUE_TEMPLATE/bug_report.yml`. It asks for steps, expected, actual, build version, platform, and logs, and it adds the GitHub `bug` label.
+
+Mudkip triages these. Game agents do not pick up a bug until this flow says it is ready.
+
+1. Read the report. The useful set is: steps, expected result, actual result, build version, and logs (or an explicit "no log").
+2. If any of those is missing, ask for it on the issue and add `status:blocked`. Do not add an `agent:*` label yet.
+3. When the report is complete, pick **one** owner:
+   - Gameplay, scenes, scripts, feel, or UI: `agent:muse`. If the fix is small and the acceptance criteria are already clear, `agent:dot` instead.
+   - CI, deploys, hosting, or the repository itself: `agent:grok` and `grokbot:mudkip`.
+4. Remove `status:blocked` and add `status:ready`.
+5. In Linear, on the Mudkips Army team, open an issue with the same summary. Add the existing **Bug** label and the same agent label. While the report is still incomplete, add **triage** and do not add an agent label yet. Remove `triage` when an agent is chosen. `triage` means "a bug report is in, but nobody should start until steps, expected, actual, and build version are present."
+6. The fix is a pull request that says `Closes #N` for the GitHub issue. Do not merge it unless Humza asks.
+
+Automatic crash reporting is a separate decision (GitHub **#132**). Until that is a yes, bugs arrive through this template, not through a service.
