@@ -334,8 +334,20 @@ func _refresh_sorting_ui() -> void:
 func _build_title() -> void:
 	var box = _centre_card(tr("Postmark Valley"))
 	g._title_panel = box.get_parent().get_parent().get_parent()
+	# Large text plus all three saved slots can also make the card too tall.
+	var centre := box.get_parent().get_parent() as CenterContainer
+	var title_scroll := ScrollContainer.new()
+	title_scroll.name = "TitleScroll"
+	title_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	title_scroll.follow_focus = true
+	g._title_panel.add_child(title_scroll)
+	title_scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	centre.reparent(title_scroll, false)
+	centre.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	centre.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var sub = _make_label(box, tr("A cosy village postman game.\nRide the round, deliver the parcels,\nwatch the seasons change the routes."),
 		20, Color(0.32, 0.27, 0.22))
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_make_button(box, tr("Start new game"), func() -> void: g.new_game())
 	g._continue_button = _make_button(box, tr("Continue"), func() -> void: g.continue_game())
@@ -351,6 +363,10 @@ func _build_title() -> void:
 	var controls = _make_label(box,
 		tr("W/S or arrow keys ride  •  A/D steer  •  Space brake\nE interact  •  B bell  •  R back on the road  •  Esc pause  •  M mute\nController: stick steer  •  RT pedal  •  LT brake  •  A interact  •  X bell"),
 		16, Color(0.45, 0.4, 0.35))
+	# Keep the longest translated line from sizing the whole title card.
+	controls.name = "TitleControlsHint"
+	controls.custom_minimum_size.x = 760
+	controls.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	g._title_panel.visible = true
 

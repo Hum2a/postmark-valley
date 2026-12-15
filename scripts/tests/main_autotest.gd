@@ -36,6 +36,34 @@ func _autotest_tick() -> void:
 		0:
 			_autotest_check(g.state == GameState.TITLE, "game starts on the title screen")
 			_autotest_check(not g.bike.controls_enabled, "bike is parked on the title screen")
+			var title_scroll := g._title_panel.get_node_or_null("TitleScroll") as ScrollContainer
+			_autotest_check(title_scroll != null and title_scroll.follow_focus,
+				"tall title card can scroll to focused controls")
+			# Reuse the title's actual controls text and font with the expanded locale.
+			var title_hint := g._title_panel.find_child("TitleControlsHint", true, false) as Label
+			if title_hint:
+				var prior_text := title_hint.text
+				var prior_locale := TranslationServer.get_locale()
+				var prior_scale: float = g.text_scale
+				TranslationServer.set_locale("qps")
+				title_hint.text = tr(prior_text)
+				g.text_scale = 1.5
+				g._ui.apply_text_scale()
+				var font := title_hint.get_theme_font("font")
+				var font_size := title_hint.get_theme_font_size("font_size")
+				var natural_width := 0.0
+				for line in title_hint.text.split("\n"):
+					natural_width = maxf(natural_width, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x)
+				_autotest_check(natural_width > g.get_viewport().get_visible_rect().size.x
+					and title_hint.get_combined_minimum_size().x == 760.0
+					and title_hint.autowrap_mode == TextServer.AUTOWRAP_WORD_SMART,
+					"expanded title controls wrap instead of widening the card")
+				TranslationServer.set_locale(prior_locale)
+				title_hint.text = prior_text
+				g.text_scale = prior_scale
+				g._ui.apply_text_scale()
+			else:
+				_autotest_check(false, "the title controls hint exists")
 			g.start_game()
 			_autotest_check(g.state == GameState.PLAYING and g.bike.controls_enabled,
 				"starting the game enables riding")

@@ -41,3 +41,23 @@ Depends on #69 (closed in the pile) — see the honest gap below.
 Strong foundations by design; the remaining work is wiring settings that
 mostly exist as hooks. #263–#266 are the follow-ups, labelled
 `accessibility` + `agent:muse`.
+
+## Expanded-text title check (#141)
+
+The `qps` column in `translations/strings.csv` adds accents and padding
+to English text to expose layout problems. It is a test locale, not a
+shipping translation.
+
+At 1280×720, with the pseudo-locale, 150% text and one save slot, the
+title card previously measured 1,475 px wide. The controls line and
+button backgrounds extended off the right edge. The description and
+controls now wrap; the card measures 792 px wide. The title can scroll
+vertically if extra save slots make it taller than the window.
+
+- [Before: off-screen title content](images/pseudo-locale-title-before.jpg)
+- [After: title content wraps inside the window](images/pseudo-locale-title-after.jpg)
+
+The Godot autotest checks that the expanded controls line can wrap
+without stretching the card, and that keyboard focus is configured to scroll the
+title menu. For a visual recheck, set the in-game text size to 150%,
+quit, and launch the game with `godot --path . --language qps`.
