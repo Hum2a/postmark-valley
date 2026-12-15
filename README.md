@@ -214,6 +214,26 @@ and runs `./build.sh test`. The tick stays red unless the game prints
 `AUTOTEST PASS`. CI does not publish the site and does not use any secrets.
 Publishing is still the separate Deploy button below.
 
+The same CI run also builds the downloadable game and attaches two files
+GitHub keeps for **7 days** (the free-tier storage window):
+
+- `postmark-valley-windows`
+- `postmark-valley-linux`
+
+To play a pull request without installing Godot:
+
+1. Open the pull request on GitHub.
+2. Open the **Checks** tab and select the **CI** run (or use the Actions tab
+   and open that run).
+3. On the run summary, scroll to **Artifacts** and download
+   `postmark-valley-windows` or `postmark-valley-linux`.
+4. Unzip it. On Windows, double-click `postmark-valley.exe`. On Linux, in a
+   terminal: `chmod +x postmark-valley.x86_64` and then run
+   `./postmark-valley.x86_64`.
+
+The same artifacts are produced when CI runs on `main`. After 7 days GitHub
+deletes them. They are not a release archive.
+
 **What that workflow does** (`.github/workflows/deploy-cloudflare.yml`):
 
 1. Downloads Godot 4.7.2 (Standard) and its export templates from the
