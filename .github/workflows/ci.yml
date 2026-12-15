@@ -87,7 +87,7 @@ jobs:
             echo "The full output is in this job's log."
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "$lint_status" -ne 0 ] || [ "$format_status" -ne 0 ]; then
-            echo "::warning title=GDScript lint::gdlint or gdformat reported issues. This check is non-blocking. Open the job summary for the list."
-            exit 1
+            echo "::warning title=GDScript lint::gdlint or gdformat reported issues. This check stays green on purpose. Open the job summary for the list."
+          else
+            echo "gdlint and gdformat reported nothing."
           fi
-          echo "gdlint and gdformat reported nothing."
