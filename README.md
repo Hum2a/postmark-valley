@@ -169,16 +169,28 @@ Notes for hosting it (e.g. Cloudflare Workers Static Assets / Pages):
   needs **no special headers** — no COOP/COEP cross-origin isolation.
   Any plain static host works. The trade-off is some performance versus
   a threaded build; on a desktop browser it runs fine.
-- **File sizes** (Godot 4.7.2 release export): `index.wasm` is
-  39,514,754 bytes (37.7 MiB) raw, 10,084,297 bytes gzipped,
-  7,095,787 bytes brotli-compressed. Everything else is tiny
-  (`index.js` 280 KB, `index.pck` 105 KB, HTML/worklets/icons < 50 KB
-  combined). Total folder ≈ 39.9 MB raw, ≈ 10.3 MB gzipped.
+- **File sizes** (last measured Godot 4.7.2 release export; not remeasured
+  in the size-check change):
+
+  | File | Size | Uploaded? |
+  |---|---|---|
+  | `index.wasm` raw | 39,514,754 bytes (37.7 MiB) | No. Compression replaces it before upload. |
+  | `index.wasm` gzipped | 10,084,297 bytes (9.6 MiB) | No. The site serves brotli, not gzip. |
+  | `index.wasm.br` | 7,095,787 bytes (6.8 MiB) | Yes, as `/index.wasm`. |
+  | `index.js` | 280 KB | Yes |
+  | `index.pck` | 105 KB | Yes |
+  | HTML, worklets, icons | under 50 KB combined | Yes |
+
+  Total folder ≈ 39.9 MB raw, ≈ 10.3 MB gzipped, before the raw wasm is removed.
 - **Cloudflare per-file limit:** Workers Static Assets and Pages cap a
-  single file at 25 MiB, and the raw `index.wasm` is 37.7 MiB — it will
-  not upload as-is. Workarounds, in order of preference:
-  1. Serve the wasm pre-compressed: store `index.wasm` brotli/gzip
-     compressed (7.1/10.1 MB, under the limit) and have the host send it
+  single file at 25 MiB. The Deploy workflow runs
+  `node deploy/check-upload-size.mjs builds/web` after compression and
+  **stops, with the file name and size, before anything is uploaded** if
+  any file in that folder is 25 MiB or larger. The raw `index.wasm` is
+  37.7 MiB, so it must not be in the upload. Workarounds, in order of preference:
+  1. Serve the wasm pre-compressed: store `index.wasm` as the brotli or
+     gzip size in the table above (both under the limit) and have the host
+     send it
      with `Content-Encoding: br` (or `gzip`) and
      `Content-Type: application/wasm`. Browsers decompress transparently.
   2. Put `index.wasm` in Cloudflare R2 (no 25 MiB cap, free egress) and
@@ -248,9 +260,11 @@ deletes them. They are not a release archive.
    `index.wasm.br` (about 7 MiB) with brotli compression, using
    `deploy/compress-wasm.mjs`. Cloudflare won't store a single file bigger
    than 25 MiB, so the raw file is left out of the upload.
-5. Uploads `builds/web/` to the Cloudflare Worker **postmark-valley** with
+5. Measures every file in `builds/web`. If any file is 25 MiB or larger,
+   the run stops and names that file. Nothing is uploaded.
+6. Uploads `builds/web/` to the Cloudflare Worker **postmark-valley** with
    `wrangler deploy` (settings in `wrangler.toml`).
-6. Checks that `/`, `/index.wasm` and `/index.pck` answer, then opens the
+7. Checks that `/`, `/index.wasm` and `/index.pck` answer, then opens the
    live page in a headless browser (Chromium, via Playwright) and fails
    the run unless the Godot engine actually starts. "Headless" means the
    browser runs with no window.
