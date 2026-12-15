@@ -18,6 +18,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  worker:
+    name: Worker routing
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Press kit redirect test
+        run: node --test deploy/worker.test.mjs
+
   autotest:
     name: Autotest
     runs-on: ubuntu-latest
