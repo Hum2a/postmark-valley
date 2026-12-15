@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: read
+  actions: write
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -39,3 +40,42 @@ jobs:
             exit 1
           fi
           echo "CI autotest check passed."
+
+  desktop:
+    name: Windows and Linux builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Godot 4.7.2 and desktop export templates
+        uses: ./.github/actions/setup-godot
+        with:
+          version: "4.7.2"
+          templates: "false"
+          desktop: "true"
+
+      - name: Export Windows and Linux
+        run: |
+          set -euo pipefail
+          ./build.sh windows
+          ./build.sh linux
+          test -f builds/windows/postmark-valley.exe
+          test -f builds/linux/postmark-valley.x86_64
+
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: postmark-valley-windows
+          path: builds/windows/
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Upload Linux build
+        uses: actions/upload-artifact@v4
+        with:
+          name: postmark-valley-linux
+          path: builds/linux/
+          retention-days: 7
+          if-no-files-found: error
