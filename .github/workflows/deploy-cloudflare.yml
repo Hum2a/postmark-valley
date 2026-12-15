@@ -53,6 +53,16 @@ jobs:
       - name: Compress index.wasm (over the 25 MiB file limit raw)
         run: node deploy/compress-wasm.mjs
 
+      - name: Copy the press kit into the web export
+        run: |
+          set -euo pipefail
+          rm -rf builds/web/press
+          mkdir -p builds/web/press
+          cp -a press/. builds/web/press/
+          test -f builds/web/press/index.html
+          test -f builds/web/press/icon.svg
+          test -f builds/web/press/images/01_spawn.jpg
+
       - name: Reject any uploaded file of 25 MiB or larger
         run: node deploy/check-upload-size.mjs builds/web
 
@@ -105,6 +115,14 @@ jobs:
             check "/"
             check "/index.wasm" "content-encoding:[[:space:]]*br" "content-type:[[:space:]]*application/wasm"
             check "/index.pck"
+            check "/press"
+            check "/press/"
+            for press_path in /press /press/; do
+              if ! curl -fsS --max-time 60 "${SITE}${press_path}" | grep -q "<title>Postmark Valley — press kit</title>"; then
+                echo "FAIL ${press_path}: body is missing the press kit title"
+                fail=1
+              fi
+            done
             if [ "$fail" -eq 0 ]; then
               echo "Smoke check passed: ${SITE} is serving the game."
               exit 0
