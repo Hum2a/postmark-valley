@@ -23,7 +23,10 @@ env:
 
 jobs:
   deploy:
-    runs-on: ubuntu-latest
+    # ubuntu-latest is 26.04. Playwright 1.57 has no Chromium build for
+    # ubuntu26.04-x64, so the live-site boot-check cannot install the browser.
+    # Stay on 24.04 until a Playwright release ships that host.
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
