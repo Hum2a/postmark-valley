@@ -115,14 +115,49 @@ jobs:
             check "/"
             check "/index.wasm" "content-encoding:[[:space:]]*br" "content-type:[[:space:]]*application/wasm"
             check "/index.pck"
-            check "/press"
-            check "/press/"
-            for press_path in /press /press/; do
-              if ! curl -fsS --max-time 60 "${SITE}${press_path}" | grep -q "<title>Postmark Valley — press kit</title>"; then
-                echo "FAIL ${press_path}: body is missing the press kit title"
+            # /press/ must be the press kit with no redirect. /press may be
+            # that same 200, or one redirect to /press/. A 307 from /press/
+            # back to itself is the loop this check exists to catch.
+            press_title="<title>Postmark Valley — press kit</title>"
+            press_headers="$(curl -sS -D - -o /tmp/press-slash-body --max-redirs 0 --max-time 60 "${SITE}/press/" | tr -d '\r')" || { echo "FAIL /press/: request failed"; fail=1; press_headers=""; }
+            press_code="$(printf '%s\n' "$press_headers" | awk 'toupper($1) ~ /^HTTP/ {print $2; exit}')"
+            if [ "$press_code" != "200" ]; then
+              echo "FAIL /press/: HTTP ${press_code:-none} (a redirect here loops)"
+              fail=1
+            elif ! grep -q "$press_title" /tmp/press-slash-body; then
+              echo "FAIL /press/: body is missing the press kit title"
+              fail=1
+            else
+              echo "OK   /press/: HTTP 200"
+            fi
+            bare_headers="$(curl -sS -D - -o /tmp/press-bare-body --max-redirs 0 --max-time 60 "${SITE}/press" | tr -d '\r')" || { echo "FAIL /press: request failed"; fail=1; bare_headers=""; }
+            bare_code="$(printf '%s\n' "$bare_headers" | awk 'toupper($1) ~ /^HTTP/ {print $2; exit}')"
+            bare_loc="$(printf '%s\n' "$bare_headers" | awk 'tolower($1) == "location:" {print $2; exit}')"
+            if [ "$bare_code" = "200" ]; then
+              if ! grep -q "$press_title" /tmp/press-bare-body; then
+                echo "FAIL /press: body is missing the press kit title"
                 fail=1
+              else
+                echo "OK   /press: HTTP 200"
               fi
-            done
+            elif [ "$bare_code" = "301" ] || [ "$bare_code" = "302" ] || [ "$bare_code" = "307" ] || [ "$bare_code" = "308" ]; then
+              case "$bare_loc" in
+                /press/|"${SITE}/press/")
+                  echo "OK   /press: HTTP ${bare_code} -> /press/ (single hop)"
+                  ;;
+                /press|"${SITE}/press"|"")
+                  echo "FAIL /press: redirect loop (HTTP ${bare_code} location '${bare_loc:-none}')"
+                  fail=1
+                  ;;
+                *)
+                  echo "FAIL /press: HTTP ${bare_code} location '${bare_loc}' is not /press/"
+                  fail=1
+                  ;;
+              esac
+            else
+              echo "FAIL /press: HTTP ${bare_code:-none}"
+              fail=1
+            fi
             if [ "$fail" -eq 0 ]; then
               echo "Smoke check passed: ${SITE} is serving the game."
               exit 0

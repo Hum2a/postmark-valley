@@ -12,8 +12,11 @@
 // on the fly. encodeBody: "manual" tells Cloudflare the body is already
 // compressed, so it is sent as-is instead of being compressed a second time.
 //
-// /press and /press/ both return press/index.html. Static assets would
-// redirect the path without a slash, and the page needs HTTP 200 on both.
+// The press kit is a static file at press/index.html. This Worker does not
+// handle /press or /press/. Asking assets for /press/index.html makes the
+// default html_handling reply 307 Location: /press/, and run_worker_first on
+// that path would fetch index.html again. That is a redirect loop. Assets
+// serve /press/ as the file and redirect /press to /press/ once.
 
 export default {
   async fetch(request, env) {
@@ -46,18 +49,8 @@ export default {
       });
     }
 
-    // The press kit is builds/web/press/index.html (copied in at deploy).
-    // Both /press and /press/ return that file with HTTP 200. A redirect would
-    // make one of those paths a 3xx, and relative images need the /press/ base.
-    if (
-      (url.pathname === "/press" || url.pathname === "/press/") &&
-      (request.method === "GET" || request.method === "HEAD")
-    ) {
-      const assetUrl = new URL("/press/index.html", url);
-      return env.ASSETS.fetch(new Request(assetUrl, request));
-    }
-
     // Anything else that reaches the Worker goes to the static files.
+    // /press and /press/ are not rewritten here. See the note at the top.
     return env.ASSETS.fetch(request);
   },
 };
