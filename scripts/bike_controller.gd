@@ -14,12 +14,12 @@ signal freewheel_tick
 ## Top speed in metres per second. 14 is about 50 km/h — brisk, not a car.
 @export var max_speed: float = 14.0
 ## How hard pedalling speeds you up, in metres per second each second.
-## 8 reaches that 50 km/h in under two seconds, so the bike feels eager.
-@export var accel: float = 8.0
+## The quick pickup keeps short village rides lively without raising top speed.
+@export var accel: float = 8.8
 ## Space-bar stop. About one second from top speed — quick, for cottage doors.
 @export var brake_decel: float = 14.0
 ## Slowing down when you let go of W. Low, so the bike glides instead of stalling.
-@export var coast_decel: float = 1.6
+@export var coast_decel: float = 1.5
 ## How fast the bike can roll backwards, in metres per second.
 @export var reverse_speed: float = 4.0
 ## How sharply you can turn at speed, in degrees per second.
