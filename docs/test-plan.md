@@ -76,7 +76,7 @@ Do the clean start from "Before you start" first.
 | # | Do this | You should see |
 |---|---|---|
 | S1 | Start the game | A "Postmark Valley" title card with **Start new game**. No **Continue** button. Music plays (in a browser, only after your first click or key press) |
-| S2 | Click **Start new game** | Top left: Day 1, a time just after 08:00, Spring, Delivered 0/3, Trust 0. Top middle: an arrow and "Pick up 3 parcels at the post office" |
+| S2 | Click **Start new game** | Top left: Day 1, a time just after 08:00, Spring, Delivered 0/3, Trust 0. Top middle: an arrow and "Pick up 3 parcels at the post office". Top toast names Mabel by the green. Bottom left: the Day 1 tutorial hint. No sorting panel yet (sorting starts on Day 3) |
 | S3 | Ride around: W, A, D, then Space, then S | The bike speeds up to about 50 km/h, turns and leans, brakes to a stop, and reverses slowly. The camera stays behind you |
 | S4 | Ride to the post office door and press E | The prompt "E — Pick up today's parcels", then parcels appear in the basket |
 | S5 | Follow the arrow to the nearest house and press E | "Delivered to ..." and Delivered 1/3. Mabel's garden gate (east of the village green) is now open |

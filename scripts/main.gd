@@ -561,8 +561,9 @@ func start_game() -> void:
 	audio.start_music()
 	audio.play("click")
 	_maybe_open_sorting()
-	_toast(tr("%s — %s. Pick up today's parcels at the post office.") % [
-		day_cycle.calendar_text(), season_manager.season_name()])
+	var beat := story_beat(day_cycle.day)
+	_toast(tr(str(beat.get("toast", tr("%s - %s. Pick up today's parcels at the post office.") % [
+		day_cycle.calendar_text(), season_manager.season_name()]))))
 	_refresh_markers()
 
 

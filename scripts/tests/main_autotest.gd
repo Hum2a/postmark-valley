@@ -67,6 +67,15 @@ func _autotest_tick() -> void:
 			g.start_game()
 			_autotest_check(g.state == GameState.PLAYING and g.bike.controls_enabled,
 				"starting the game enables riding")
+			g._update_hud()
+			_autotest_check(g._hint_label.text == g.tutorial_hint()
+				and g._hint_label.text.contains("Tutorial:"),
+				"day 1 shows the first-round tutorial hint in the HUD")
+			g.sorting_done_today = false
+			g._maybe_open_sorting()
+			_autotest_check(not g._sorting_panel.visible,
+				"day 1 starts without the sorting panel blocking the first ride")
+			g.sorting_done_today = true
 			_autotest_check(g.season_manager.current_season == g.SeasonManagerScript.Season.SPRING,
 				"starts in spring")
 			_autotest_check(g.season_manager.get_route_state("riverside_path") == g.SeasonManagerScript.RouteState.BLOCKED,
