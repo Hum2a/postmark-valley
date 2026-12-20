@@ -1157,7 +1157,7 @@ func _process(delta: float) -> void:
 				break
 	audio.call("set_wind", float(bike.get("wind_amount")))
 	_animate_world(delta)
-	_update_hud()
+	_ui._update_hud_throttled(delta)
 	if _autosave_timer > 0.0:
 		_autosave_timer -= delta
 		if _autosave_icon:
