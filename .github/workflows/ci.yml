@@ -11,12 +11,23 @@ on:
 
 permissions:
   contents: read
+  actions: write
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  worker:
+    name: Worker routing
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Press kit redirect test
+        run: node --test deploy/worker.test.mjs
+
   autotest:
     name: Autotest
     runs-on: ubuntu-latest
@@ -39,3 +50,94 @@ jobs:
             exit 1
           fi
           echo "CI autotest check passed."
+
+  desktop:
+    name: Windows and Linux builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Godot 4.7.2 and desktop export templates
+        uses: ./.github/actions/setup-godot
+        with:
+          version: "4.7.2"
+          templates: "false"
+          desktop: "true"
+
+      - name: Export Windows and Linux
+        run: |
+          set -euo pipefail
+          ./build.sh windows
+          ./build.sh linux
+          test -f builds/windows/postmark-valley.exe
+          test -f builds/linux/postmark-valley.x86_64
+
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: postmark-valley-windows
+          path: builds/windows/
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Upload Linux build
+        uses: actions/upload-artifact@v4
+        with:
+          name: postmark-valley-linux
+          path: builds/linux/
+          retention-days: 7
+          if-no-files-found: error
+
+  # Warning only. A lint or format finding must not turn the pull request red.
+  gdscript:
+    name: GDScript lint (non-blocking)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install gdtoolkit 4.8.0
+        run: pip install gdtoolkit==4.8.0
+
+      - name: Lint and format check
+        run: |
+          set +e
+          gdlint . > "$RUNNER_TEMP/gdlint.txt" 2>&1
+          lint_status=$?
+          gdformat --check . > "$RUNNER_TEMP/gdformat.txt" 2>&1
+          format_status=$?
+          {
+            echo "## GDScript lint (non-blocking)"
+            echo ""
+            echo "gdtoolkit 4.8.0 (\`gdlint\` and \`gdformat --check\`) read \`gdlintrc\` and \`gdformatrc\`."
+            echo "Findings are listed here for the next person who edits scripts. This job does not fail the pull request."
+            echo ""
+            echo "gdlint exit code: ${lint_status}"
+            echo ""
+            echo "gdformat --check exit code: ${format_status}"
+            echo ""
+            echo "### gdlint"
+            echo '```'
+            head -n 120 "$RUNNER_TEMP/gdlint.txt"
+            echo '```'
+            echo ""
+            echo "### gdformat --check"
+            echo '```'
+            head -n 80 "$RUNNER_TEMP/gdformat.txt"
+            echo '```'
+            echo ""
+            echo "The full output is in this job's log."
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$lint_status" -ne 0 ] || [ "$format_status" -ne 0 ]; then
+            echo "::warning title=GDScript lint::gdlint or gdformat reported issues. This check stays green on purpose. Open the job summary for the list."
+          else
+            echo "gdlint and gdformat reported nothing."
+          fi

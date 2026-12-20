@@ -9,6 +9,12 @@ class_name VillageBuilder
 
 var refs: Dictionary = {}
 var _mats: Dictionary = {}
+# Identical immutable geometry can share one mesh. Transforms and materials
+# still belong to each instance; collision shapes are unchanged.
+var _box_meshes: Dictionary[Vector3, BoxMesh] = {}
+var _cylinder_meshes: Dictionary[Vector2, CylinderMesh] = {}
+var _cone_meshes: Dictionary[Vector2, CylinderMesh] = {}
+var _sphere_meshes: Dictionary[float, SphereMesh] = {}
 var _foliage_mats: Array = []
 var _snow_caps: Array = []
 var _flowers: Array = []
@@ -105,8 +111,11 @@ func _mesh(parent: Node3D, mesh: Mesh, pos: Vector3, colour: Color,
 
 func _box(parent: Node3D, size: Vector3, pos: Vector3, colour: Color,
 		collide: bool = false, alpha: float = 1.0, emission: float = 0.0) -> MeshInstance3D:
-	var mesh := BoxMesh.new()
-	mesh.size = size
+	var mesh: BoxMesh = _box_meshes.get(size)
+	if mesh == null:
+		mesh = BoxMesh.new()
+		mesh.size = size
+		_box_meshes[size] = mesh
 	var mi := _mesh(parent, mesh, pos, colour, alpha, emission)
 	if collide:
 		_collide_box(parent, size, pos)
@@ -141,30 +150,41 @@ func _collide_cylinder(parent: Node3D, radius: float, height: float, pos: Vector
 
 func _cyl(parent: Node3D, radius: float, height: float, pos: Vector3, colour: Color,
 		alpha: float = 1.0, emission: float = 0.0) -> MeshInstance3D:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = radius
-	mesh.bottom_radius = radius
-	mesh.height = height
-	mesh.radial_segments = 14
+	var key := Vector2(radius, height)
+	var mesh: CylinderMesh = _cylinder_meshes.get(key)
+	if mesh == null:
+		mesh = CylinderMesh.new()
+		mesh.top_radius = radius
+		mesh.bottom_radius = radius
+		mesh.height = height
+		mesh.radial_segments = 14
+		_cylinder_meshes[key] = mesh
 	return _mesh(parent, mesh, pos, colour, alpha, emission)
 
 
 func _cone(parent: Node3D, radius: float, height: float, pos: Vector3, colour: Color) -> MeshInstance3D:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = 0.02
-	mesh.bottom_radius = radius
-	mesh.height = height
-	mesh.radial_segments = 12
+	var key := Vector2(radius, height)
+	var mesh: CylinderMesh = _cone_meshes.get(key)
+	if mesh == null:
+		mesh = CylinderMesh.new()
+		mesh.top_radius = 0.02
+		mesh.bottom_radius = radius
+		mesh.height = height
+		mesh.radial_segments = 12
+		_cone_meshes[key] = mesh
 	return _mesh(parent, mesh, pos, colour)
 
 
 func _sphere(parent: Node3D, radius: float, pos: Vector3, colour: Color,
 		scale_y: float = 1.0, alpha: float = 1.0) -> MeshInstance3D:
-	var mesh := SphereMesh.new()
-	mesh.radius = radius
-	mesh.height = radius * 2.0
-	mesh.radial_segments = 14
-	mesh.rings = 8
+	var mesh: SphereMesh = _sphere_meshes.get(radius)
+	if mesh == null:
+		mesh = SphereMesh.new()
+		mesh.radius = radius
+		mesh.height = radius * 2.0
+		mesh.radial_segments = 14
+		mesh.rings = 8
+		_sphere_meshes[radius] = mesh
 	var mi := _mesh(parent, mesh, pos, colour, alpha)
 	mi.scale.y = scale_y
 	return mi

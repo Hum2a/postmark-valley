@@ -159,6 +159,7 @@ var _safe_spots: Array = []  # [{pos, yaw}] recent safe road spots (MUD-163)
 var _safe_timer: float = 0.0
 var current_slot: int = 1
 var _play_time: float = 0.0
+var _play_time_by_day: Dictionary = {}
 # Autosave (MUD-182): points are day start, after each delivery, summary.
 const AUTOSAVE_POINTS: Array[String] = ["day_start", "delivery", "summary"]
 var autosave_count: int = 0
@@ -198,6 +199,7 @@ var _feel_climbed: bool = false
 
 
 func _ready() -> void:
+	var measure_startup := "--startup-benchmark" in OS.get_cmdline_user_args()
 	seed(20261212)
 	_setup_input()
 	_load_accessibility_settings()
@@ -214,7 +216,9 @@ func _ready() -> void:
 	_setup_lighting()
 	var builder := VillageBuilderScript.new()
 	add_child(builder)
+	var village_start := Time.get_ticks_usec() if measure_startup else 0
 	village = builder.build(self)
+	var village_usec := Time.get_ticks_usec() - village_start if measure_startup else 0
 	bike = BIKE_SCENE.instantiate()
 	bike.name = "PlayerBike"
 	add_child(bike)
@@ -253,6 +257,9 @@ func _ready() -> void:
 		pass
 	else:
 		audio.start_music()
+	if measure_startup:
+		print("STARTUP village_usec=%d title_ready_usec=%d" % [village_usec, Time.get_ticks_usec()])
+		get_tree().quit()
 
 
 # --- scripts/ui/hud.gd (MUD-178 split; wrappers keep call sites unchanged) ---
@@ -560,6 +567,8 @@ func start_game() -> void:
 
 
 func new_game() -> void:
+	_play_time = 0.0
+	_play_time_by_day.clear()
 	ending_shown = false
 	free_roam = false
 	sorting_done_today = false
@@ -686,6 +695,8 @@ func _set_paused(paused: bool) -> void:
 		set_state(GameState.PAUSED)
 		if _journal_label:
 			_journal_label.text = delivery_manager.journal_text() + "\n" + requests.journal_text() + "\n" + collectibles.album_summary()
+			if OS.is_debug_build():
+				_journal_label.text += "\n\n" + debug_play_time_summary()
 		_show_panel(_pause_panel, true)
 		bike.set("controls_enabled", false)
 		day_cycle.set("paused", true)
@@ -1094,10 +1105,40 @@ func _update_sky_and_lamps(delta: float = 1.0 / 60.0) -> void:
 
 # --- per-frame -------------------------------------------------------------------
 
+func _record_play_time(delta: float) -> void:
+	if not is_riding():
+		return
+	_play_time += delta
+	var key := str(day_cycle.day)
+	_play_time_by_day[key] = float(_play_time_by_day.get(key, 0.0)) + delta
+
+
+func debug_play_time_summary() -> String:
+	var lines := PackedStringArray(["Playtest timing (local)"])
+	var days := _play_time_by_day.keys()
+	days.sort_custom(func(a: String, b: String) -> bool: return int(a) < int(b))
+	for key: String in days:
+		var seconds := int(_play_time_by_day[key])
+		lines.append("Day %s: %d:%02d" % [key, floori(seconds / 60.0), seconds % 60])
+	if days.is_empty():
+		lines.append("No per-day time recorded yet.")
+	return "\n".join(lines)
+
+
+func _restore_play_time_by_day(stored: Variant) -> void:
+	_play_time_by_day.clear()
+	if not stored is Dictionary:
+		return
+	for key: Variant in stored:
+		var value: Variant = stored[key]
+		if key is String and key.is_valid_int() and int(key) > 0 and key == str(int(key)):
+			if (value is int or value is float) and is_finite(float(value)) and value >= 0:
+				_play_time_by_day[key] = float(value)
+
+
 func _process(delta: float) -> void:
 	_elapsed += delta
-	if is_riding():
-		_play_time += delta
+	_record_play_time(delta)
 	_update_sky_and_lamps(delta)
 	_update_bike_speed_multiplier()
 	_safe_timer -= delta
@@ -1290,6 +1331,7 @@ func save_game(slot: int = -1) -> bool:
 		"bike_position": [bike.global_position.x, bike.global_position.y, bike.global_position.z],
 		"bike_yaw": bike.rotation.y,
 		"play_time": _play_time,
+		"play_time_by_day": _play_time_by_day,
 		"ending_shown": ending_shown,
 		"free_roam": free_roam,
 		"sorting_enabled": sorting_enabled,
@@ -1310,6 +1352,7 @@ func load_game(slot: int = -1) -> bool:
 		return false
 	var data: Dictionary = result["game"]
 	_play_time = float(data.get("play_time", result.get("metadata", {}).get("play_time", 0.0)))
+	_restore_play_time_by_day(data.get("play_time_by_day", {}))
 	day_cycle.day = maxi(1, int(data.get("day", 1)))
 	day_cycle.time_of_day = clampf(float(data.get("time_of_day", 8.0)), 0.0, 23.99)
 	ending_shown = bool(data.get("ending_shown", false))

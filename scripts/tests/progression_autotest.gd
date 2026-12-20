@@ -20,6 +20,7 @@ static func run(game: Node, check: Callable) -> void:
 	game.current_slot = original_slot
 	game.audio.muted = originally_muted
 	check.call(Saves.end_autotest_sandbox(), "progression: remove isolated save fixtures")
+	preload("res://scripts/tests/save_fixture_autotest.gd").run(check)
 
 
 static func _write(path: String, bytes: PackedByteArray) -> bool:

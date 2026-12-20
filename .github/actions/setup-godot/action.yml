@@ -2,6 +2,10 @@
 # Downloads the official Godot editor, checks the SHA-512 checksum published
 # with the release, and (when asked) installs the matching export templates.
 # The autotest only needs the editor. Building the game also needs the templates.
+# GitHub's cache keeps the downloaded zip (and the templates archive, when
+# this run needs it) so the next run can skip the download. A cache hit is
+# still checked against the checksum file published with that Godot version.
+# A cache miss always downloads and checks that checksum before anything runs.
 
 name: Set up Godot
 description: Download Godot, verify its checksum, and optionally install export templates.
@@ -15,44 +19,97 @@ inputs:
     description: Also install the single-threaded web export templates. Use false for the autotest, true for the web deploy build.
     required: false
     default: "true"
+  desktop:
+    description: Also install the Windows and Linux x86_64 export templates. Use true when CI builds the downloadable game.
+    required: false
+    default: "false"
 
 runs:
   using: composite
   steps:
+    - name: Restore cached Godot download
+      id: godot-cache
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ runner.temp }}/godot-cache
+        key: godot-${{ inputs.version }}-${{ runner.os }}-templates-${{ inputs.templates }}-desktop-${{ inputs.desktop }}
+
     - name: Install Godot and check checksums
       shell: bash
       env:
         GODOT_VERSION: ${{ inputs.version }}
         INSTALL_TEMPLATES: ${{ inputs.templates }}
+        INSTALL_DESKTOP: ${{ inputs.desktop }}
       run: |
         set -euo pipefail
         case "$INSTALL_TEMPLATES" in
           true|false) ;;
           *) echo "templates must be true or false, got '$INSTALL_TEMPLATES'"; exit 1 ;;
         esac
+        case "$INSTALL_DESKTOP" in
+          true|false) ;;
+          *) echo "desktop must be true or false, got '$INSTALL_DESKTOP'"; exit 1 ;;
+        esac
         RELEASE_URL="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
-        mkdir -p "$RUNNER_TEMP/godot"
+        CACHE="$RUNNER_TEMP/godot-cache"
+        mkdir -p "$CACHE" "$RUNNER_TEMP/godot"
         cd "$RUNNER_TEMP/godot"
+        # Always fetch the published sums, including on a cache hit, so a
+        # cached file is accepted only when it still matches the release.
         curl -fsSL --retry 3 -o SHA512-SUMS.txt "$RELEASE_URL/SHA512-SUMS.txt"
         files=( "Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" )
-        if [ "$INSTALL_TEMPLATES" = "true" ]; then
+        if [ "$INSTALL_TEMPLATES" = "true" ] || [ "$INSTALL_DESKTOP" = "true" ]; then
           files+=( "Godot_v${GODOT_VERSION}-stable_export_templates.tpz" )
         fi
         for f in "${files[@]}"; do
+          if [ -f "$CACHE/$f" ]; then
+            cp -f "$CACHE/$f" "$f"
+            if grep -E "[[:space:]]$f\$" SHA512-SUMS.txt | sha512sum -c -; then
+              echo "Using cached $f (checksum matches the published sums)."
+              continue
+            fi
+            echo "Cached $f failed its checksum. Downloading a fresh copy."
+            rm -f "$f" "$CACHE/$f"
+          else
+            echo "No cached $f. Downloading it and checking the published checksum."
+          fi
           curl -fsSL --retry 3 -o "$f" "$RELEASE_URL/$f"
           grep -E "[[:space:]]$f\$" SHA512-SUMS.txt | sha512sum -c -
+          cp -f "$f" "$CACHE/$f"
         done
         unzip -q "Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
         chmod +x "Godot_v${GODOT_VERSION}-stable_linux.x86_64"
         echo "GODOT=$RUNNER_TEMP/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64" >> "$GITHUB_ENV"
-        if [ "$INSTALL_TEMPLATES" != "true" ]; then
+        TPZ="Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+        if [ "$INSTALL_TEMPLATES" != "true" ] && [ "$INSTALL_DESKTOP" != "true" ]; then
           echo "Godot ${GODOT_VERSION} editor is ready (export templates skipped)."
           exit 0
         fi
-        # Only the single-threaded web templates are needed.
         T="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
         mkdir -p "$T"
-        unzip -o -j -q "Godot_v${GODOT_VERSION}-stable_export_templates.tpz" \
-          templates/version.txt templates/web_nothreads_release.zip templates/web_nothreads_debug.zip -d "$T"
-        rm "Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
-        echo "Godot ${GODOT_VERSION} editor and web export templates are ready."
+        if [ "$INSTALL_TEMPLATES" = "true" ]; then
+          # Only the single-threaded web templates are needed for the web build.
+          unzip -o -j -q "$TPZ" \
+            templates/version.txt templates/web_nothreads_release.zip templates/web_nothreads_debug.zip -d "$T"
+        fi
+        if [ "$INSTALL_DESKTOP" = "true" ]; then
+          unzip -o -j -q "$TPZ" \
+            templates/version.txt \
+            templates/linux_release.x86_64 \
+            templates/linux_debug.x86_64 \
+            templates/windows_release_x86_64.exe \
+            templates/windows_debug_x86_64.exe \
+            templates/windows_release_x86_64_console.exe \
+            templates/windows_debug_x86_64_console.exe \
+            -d "$T"
+          chmod +x "$T/linux_release.x86_64" "$T/linux_debug.x86_64"
+        fi
+        rm -f "$TPZ"
+        echo "Godot ${GODOT_VERSION} editor and requested export templates are ready."
+
+    - name: Save Godot download cache
+      if: steps.godot-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ runner.temp }}/godot-cache
+        key: godot-${{ inputs.version }}-${{ runner.os }}-templates-${{ inputs.templates }}-desktop-${{ inputs.desktop }}

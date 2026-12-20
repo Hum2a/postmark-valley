@@ -1,0 +1,77 @@
+name: Bug report
+description: Something in a Postmark Valley build went wrong.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A useful report has five things: what you did, what you expected,
+        what happened, which build it was, and any log you have.
+        Please fill every required box. We cannot chase a bug from "it broke."
+
+  - type: input
+    id: version
+    attributes:
+      label: Build version
+      description: |
+        The version line from the build, the stamp on the web page, or the
+        git commit if you built it yourself. If you truly do not have one,
+        say where the build came from (a pull-request artifact, the website,
+        your own export).
+      placeholder: e.g. unset+abc1234, or a commit hash
+    validations:
+      required: true
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Windows
+        - Linux
+        - Web (browser)
+        - Godot editor
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Number the steps, starting from launching the game.
+      placeholder: |
+        1. Start the game
+        2. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+      description: What you thought would happen.
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: What happened instead. Include the exact error text if there was one.
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: |
+        Paste the Godot log if you have it. Say "no log" if you looked and
+        there wasn't one.
+        Windows: %APPDATA%\Godot\app_userdata\Postmark Valley\
+        Linux: ~/.local/share/godot/app_userdata/Postmark Valley/
+        The web build has no log file on disk.
+    validations:
+      required: true
+    render: text

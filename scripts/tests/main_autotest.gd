@@ -36,6 +36,34 @@ func _autotest_tick() -> void:
 		0:
 			_autotest_check(g.state == GameState.TITLE, "game starts on the title screen")
 			_autotest_check(not g.bike.controls_enabled, "bike is parked on the title screen")
+			var title_scroll := g._title_panel.get_node_or_null("TitleScroll") as ScrollContainer
+			_autotest_check(title_scroll != null and title_scroll.follow_focus,
+				"tall title card can scroll to focused controls")
+			# Reuse the title's actual controls text and font with the expanded locale.
+			var title_hint := g._title_panel.find_child("TitleControlsHint", true, false) as Label
+			if title_hint:
+				var prior_text := title_hint.text
+				var prior_locale := TranslationServer.get_locale()
+				var prior_scale: float = g.text_scale
+				TranslationServer.set_locale("qps")
+				title_hint.text = tr(prior_text)
+				g.text_scale = 1.5
+				g._ui.apply_text_scale()
+				var font := title_hint.get_theme_font("font")
+				var font_size := title_hint.get_theme_font_size("font_size")
+				var natural_width := 0.0
+				for line in title_hint.text.split("\n"):
+					natural_width = maxf(natural_width, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x)
+				_autotest_check(natural_width > g.get_viewport().get_visible_rect().size.x
+					and title_hint.get_combined_minimum_size().x == 760.0
+					and title_hint.autowrap_mode == TextServer.AUTOWRAP_WORD_SMART,
+					"expanded title controls wrap instead of widening the card")
+				TranslationServer.set_locale(prior_locale)
+				title_hint.text = prior_text
+				g.text_scale = prior_scale
+				g._ui.apply_text_scale()
+			else:
+				_autotest_check(false, "the title controls hint exists")
 			g.start_game()
 			_autotest_check(g.state == GameState.PLAYING and g.bike.controls_enabled,
 				"starting the game enables riding")
@@ -136,9 +164,27 @@ func _autotest_tick() -> void:
 				g._interact()
 				_autotest_check(not g._dialogue_open and g.state == GameState.PLAYING,
 					"chat closes for " + household[1])
+			# Exercise the clock with controlled elapsed time, independent of headless FPS.
+			var clock_day: int = g.day_cycle.day
+			var before: float = g._play_time_by_day.get(str(clock_day), 0.0)
+			g._record_play_time(61.0)
+			g.day_cycle.day = clock_day + 1
+			var next_day_before: float = g._play_time_by_day.get(str(clock_day + 1), 0.0)
+			g._record_play_time(12.0)
+			_autotest_check(is_equal_approx(g._play_time_by_day[str(clock_day)], before + 61.0)
+				and is_equal_approx(g._play_time_by_day[str(clock_day + 1)], next_day_before + 12.0),
+				"active time is counted separately for each day")
+			g.day_cycle.day = clock_day
 			# Pause and resume.
 			g._set_paused(true)
 			_autotest_check(g.state == GameState.PAUSED, "pause opens")
+			g._record_play_time(600.0)
+			_autotest_check(is_equal_approx(g._play_time_by_day[str(clock_day)], before + 61.0),
+				"paused time is not added to playtest timing")
+			if OS.is_debug_build():
+				_autotest_check(g._journal_label.text.contains(g.debug_play_time_summary())
+					and g.debug_play_time_summary().contains("Day %d:" % (clock_day + 1)),
+					"debug pause journal shows per-day timing")
 			g._set_paused(false)
 			_autotest_check(g.state == GameState.PLAYING, "pause resumes")
 			# MUD-197: transition table refuses nonsense, allows story modes.
@@ -191,7 +237,12 @@ func _autotest_tick() -> void:
 			g.delivery_manager.reset_game()
 			g.season_manager.set_season(g.SeasonManagerScript.Season.SPRING)
 			g._teleport_bike(Vector3(-30, 0, 30))
+			var stored_timing: Dictionary = SaveSystemScript.read_slot(g.current_slot).get("game", {}).get("play_time_by_day", {})
+			g._restore_play_time_by_day(null)
+			_autotest_check(g._play_time_by_day.is_empty(), "missing timing in old saves defaults to empty")
 			_autotest_check(g.load_game(), "load game")
+			_autotest_check(not stored_timing.is_empty() and g._play_time_by_day == stored_timing,
+				"slot reload restores the recorded playtest timing")
 			_autotest_check(g.day_cycle.day == saved_day, "load restores the day")
 			_autotest_check(g.delivery_manager.trust >= 3 and g.delivery_manager.trust_for("rose_cottage") >= 1, "load restores trust")
 			_autotest_check(g.season_manager.current_season == g.SeasonManagerScript.Season.WINTER,

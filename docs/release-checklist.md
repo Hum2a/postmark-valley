@@ -13,6 +13,7 @@ Nothing here authorises spending, posting or deploying by itself.
 - [ ] Store copy honesty checklist (`docs/store-copy.md`) re-verified
 - [ ] Privacy policy signed off (#133) and matches shipped build (#132)
 - [ ] Version number set; changelog drafted from merged PRs
+- [ ] That commit tagged `v…` and the Windows and Linux zips attached to a draft GitHub Release (`docs/release-archive.md`)
 - [ ] Exports built: Windows, Linux, web; each smoke-tested title → Day 1
 - [ ] Save compatibility: old saves load or migrate cleanly
 
