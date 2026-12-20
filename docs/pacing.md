@@ -6,6 +6,24 @@
 free roam open-ended. Total first completion ≈ 2–3 hours. Placeholder
 story beats pending approval; re-time after Humza's playtest (MUD-2).
 
+## Shipped first loop (Day 1)
+
+Day 1 is three deliveries: Mabel at Rose Cottage (the story stop) plus two
+rotated homes. Pick up at the post office, follow the compass and world
+markers, deliver at each door, then ride back to finish the round. Delivering
+to Mabel raises her trust and opens her garden gate shortcut, the first trust
+unlock; chatting with residents builds trust once a day and can offer a
+request. The round summary lists tomorrow's houses and starts Day 2.
+
+In the current build the mail sorting mini-game opens automatically on Day 1.
+PR #306 moves that introduction to Day 3 so the sorting panel does not block
+the first ride.
+
+The loop above is implemented and covered by the headless autotest (249
+checks). Human pacing on a real browser playtest (MUD-2) is still the open
+acceptance check for #288: the estimates on this page are targets, not
+measured playtest results.
+
 ## Reading timing from a playtest
 
 In a debug build, pause and look for **Playtest timing (local)** in the
