@@ -1,0 +1,236 @@
+# Manual dispatch-only SteamPipe upload workflow for Postmark Valley.
+#
+# Safety rules:
+# - Runs ONLY on workflow_dispatch (never on push, PR, or schedule).
+# - Uploads ONLY to the non-default "beta" branch (hardcoded; not an input).
+# - Never sets the default/public branch live. Humza promotes builds manually
+#   in the Steamworks partner portal.
+# - Reads credentials and IDs solely from GitHub Actions secrets.
+#
+# Required GitHub Actions secrets (names only — add in Repo Settings -> Secrets):
+#   STEAM_USERNAME         Dedicated Steam build account username
+#   STEAM_PASSWORD         Dedicated Steam build account password
+#   STEAM_CONFIG_VDF       (If Steam Guard is enabled) base64-encoded config.vdf
+#   STEAM_APP_ID           Numeric Steam App ID
+#   STEAM_WINDOWS_DEPOT_ID Numeric Windows x86_64 depot ID
+#   STEAM_LINUX_DEPOT_ID   Numeric Linux x86_64 depot ID
+
+name: Steam Upload (beta only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Git tag to build and upload (e.g. v0.3.0)"
+        required: true
+        type: string
+      description:
+        description: "Optional build description shown in Steamworks"
+        required: false
+        type: string
+        default: ""
+      dry_run:
+        description: "Preview only (sets Preview=1 in app_build.vdf; does not upload)"
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: steam-upload
+  cancel-in-progress: false
+
+env:
+  # Hardcoded non-default target branch. Do NOT change to default/public.
+  STEAM_BRANCH: beta
+
+jobs:
+  upload-beta:
+    name: Build tag & upload to Steam (beta)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Validate inputs and required secrets
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          STEAM_USERNAME: ${{ secrets.STEAM_USERNAME }}
+          STEAM_PASSWORD: ${{ secrets.STEAM_PASSWORD }}
+          STEAM_APP_ID: ${{ secrets.STEAM_APP_ID }}
+          STEAM_WINDOWS_DEPOT_ID: ${{ secrets.STEAM_WINDOWS_DEPOT_ID }}
+          STEAM_LINUX_DEPOT_ID: ${{ secrets.STEAM_LINUX_DEPOT_ID }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "$INPUT_TAG" ]; then
+            echo "::error::Input 'tag' is required."
+            exit 1
+          fi
+
+          if [ "$STEAM_BRANCH" != "beta" ]; then
+            echo "::error::Refusing to run: STEAM_BRANCH must be 'beta' (got '$STEAM_BRANCH')."
+            exit 1
+          fi
+
+          missing=()
+          [ -n "$STEAM_USERNAME" ] || missing+=("STEAM_USERNAME")
+          [ -n "$STEAM_PASSWORD" ] || missing+=("STEAM_PASSWORD")
+          [ -n "$STEAM_APP_ID" ] || missing+=("STEAM_APP_ID")
+          [ -n "$STEAM_WINDOWS_DEPOT_ID" ] || missing+=("STEAM_WINDOWS_DEPOT_ID")
+          [ -n "$STEAM_LINUX_DEPOT_ID" ] || missing+=("STEAM_LINUX_DEPOT_ID")
+
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing required GitHub Actions secrets: ${missing[*]}"
+            echo "Add them in Repository Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+          for pair in \
+            "STEAM_APP_ID:$STEAM_APP_ID" \
+            "STEAM_WINDOWS_DEPOT_ID:$STEAM_WINDOWS_DEPOT_ID" \
+            "STEAM_LINUX_DEPOT_ID:$STEAM_LINUX_DEPOT_ID"; do
+            name="${pair%%:*}"
+            val="${pair#*:}"
+            if ! [[ "$val" =~ ^[0-9]+$ ]]; then
+              echo "::error::Secret $name must be numeric."
+              exit 1
+            fi
+          done
+
+      - name: Checkout requested tag
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+
+      - name: Set up Godot 4.7.2 and desktop export templates
+        uses: ./.github/actions/setup-godot
+        with:
+          version: "4.7.2"
+          templates: "false"
+          desktop: "true"
+
+      - name: Run autotest
+        run: |
+          set -euo pipefail
+          ./build.sh test 2>&1 | tee "$RUNNER_TEMP/autotest.log"
+          if ! grep -q "AUTOTEST PASS" "$RUNNER_TEMP/autotest.log"; then
+            echo "::error::The autotest did not print AUTOTEST PASS; aborting Steam upload."
+            exit 1
+          fi
+
+      - name: Export Windows and Linux builds
+        run: |
+          set -euo pipefail
+          ./build.sh windows
+          ./build.sh linux
+          test -f builds/windows/postmark-valley.exe
+          test -f builds/linux/postmark-valley.x86_64
+
+      - name: Verify Linux build (headless autotest)
+        run: |
+          set -euo pipefail
+          chmod +x builds/linux/postmark-valley.x86_64
+          timeout 300 ./builds/linux/postmark-valley.x86_64 --headless --autotest 2>&1 | tee "$RUNNER_TEMP/linux-autotest.log"
+          if ! grep -q "AUTOTEST PASS" "$RUNNER_TEMP/linux-autotest.log"; then
+            echo "::error::The exported Linux binary did not print AUTOTEST PASS; aborting Steam upload."
+            exit 1
+          fi
+
+      - name: Render temporary SteamPipe VDFs
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_DESC: ${{ inputs.description }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          STEAM_APP_ID: ${{ secrets.STEAM_APP_ID }}
+          STEAM_WINDOWS_DEPOT_ID: ${{ secrets.STEAM_WINDOWS_DEPOT_ID }}
+          STEAM_LINUX_DEPOT_ID: ${{ secrets.STEAM_LINUX_DEPOT_ID }}
+        run: |
+          set -euo pipefail
+          OUT_DIR="$RUNNER_TEMP/steam"
+          BUILD_OUT="$RUNNER_TEMP/steam-output"
+          mkdir -p "$OUT_DIR" "$BUILD_OUT"
+
+          for vdf in app_build.vdf depot_windows.vdf depot_linux.vdf; do
+            if [ ! -f "steam/$vdf" ]; then
+              echo "::error::Missing template steam/$vdf on tag $INPUT_TAG."
+              exit 1
+            fi
+            cp "steam/$vdf" "$OUT_DIR/$vdf"
+          done
+
+          SHORT_SHA="$(git rev-parse --short HEAD)"
+          DESC="${INPUT_DESC:-Postmark Valley ${INPUT_TAG} (${SHORT_SHA})}"
+          DESC="${DESC//\"/}"
+          if [ "$INPUT_DRY_RUN" = "true" ]; then
+            PREVIEW="1"
+          else
+            PREVIEW="0"
+          fi
+
+          # Substitute placeholders and absolute paths in temporary VDFs.
+          sed -i \
+            -e "s|YOUR_APP_ID|${STEAM_APP_ID}|g" \
+            -e "s|YOUR_WINDOWS_DEPOT_ID|${STEAM_WINDOWS_DEPOT_ID}|g" \
+            -e "s|YOUR_LINUX_DEPOT_ID|${STEAM_LINUX_DEPOT_ID}|g" \
+            -e "s|\"ContentRoot\" \"\.\./builds\"|\"ContentRoot\" \"${GITHUB_WORKSPACE}/builds\"|g" \
+            -e "s|\"ContentRoot\" \"\.\./builds/windows\"|\"ContentRoot\" \"${GITHUB_WORKSPACE}/builds/windows\"|g" \
+            -e "s|\"ContentRoot\" \"\.\./builds/linux\"|\"ContentRoot\" \"${GITHUB_WORKSPACE}/builds/linux\"|g" \
+            -e "s|\"BuildOutput\" \"\.\./builds/steam-output\"|\"BuildOutput\" \"${BUILD_OUT}\"|g" \
+            -e "s|\"Desc\" \"[^\"]*\"|\"Desc\" \"${DESC}\"|g" \
+            -e "s|\"Preview\" \"[01]\"|\"Preview\" \"${PREVIEW}\"|g" \
+            -e "s|\"SetLive\" \"[^\"]*\"|\"SetLive\" \"${STEAM_BRANCH}\"|g" \
+            "$OUT_DIR/app_build.vdf" "$OUT_DIR/depot_windows.vdf" "$OUT_DIR/depot_linux.vdf"
+
+          # Hard guard: ensure SetLive is exactly "beta" and never default/public.
+          if ! grep -q '"SetLive" "beta"' "$OUT_DIR/app_build.vdf"; then
+            echo "::error::Rendered app_build.vdf does not target SetLive \"beta\"; aborting."
+            exit 1
+          fi
+          if grep -qiE '"SetLive"[[:space:]]+"(default|public)"' "$OUT_DIR/app_build.vdf"; then
+            echo "::error::Refusing to upload: SetLive targets default/public."
+            exit 1
+          fi
+
+          echo "Prepared SteamPipe VDFs for tag=$INPUT_TAG branch=$STEAM_BRANCH preview=$PREVIEW."
+
+      - name: Install steamcmd
+        run: |
+          set -euo pipefail
+          sudo dpkg --add-architecture i386
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lib32gcc-s1 curl tar ca-certificates
+          mkdir -p "$RUNNER_TEMP/steamcmd"
+          curl -fsSL "https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz" \
+            | tar -xz -C "$RUNNER_TEMP/steamcmd"
+
+      - name: Restore Steam Guard config.vdf (if provided)
+        env:
+          STEAM_CONFIG_VDF: ${{ secrets.STEAM_CONFIG_VDF }}
+        run: |
+          set -euo pipefail
+          if [ -n "$STEAM_CONFIG_VDF" ]; then
+            mkdir -p "$HOME/.local/share/Steam/config"
+            printf '%s' "$STEAM_CONFIG_VDF" | base64 -d > "$HOME/.local/share/Steam/config/config.vdf"
+            chmod 600 "$HOME/.local/share/Steam/config/config.vdf"
+            echo "Restored Steam Guard config.vdf from secret."
+          else
+            echo "STEAM_CONFIG_VDF not set; proceeding without cached Steam Guard config."
+          fi
+
+      - name: Run SteamPipe build (branch beta only)
+        env:
+          STEAM_USERNAME: ${{ secrets.STEAM_USERNAME }}
+          STEAM_PASSWORD: ${{ secrets.STEAM_PASSWORD }}
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/steamcmd/steamcmd.sh" \
+            +login "$STEAM_USERNAME" "$STEAM_PASSWORD" \
+            +run_app_build "$RUNNER_TEMP/steam/app_build.vdf" \
+            +quit
+
+      - name: Clean up temporary Steam files
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/steam" "$RUNNER_TEMP/steam-output" "$RUNNER_TEMP/steamcmd"
+          rm -f "$HOME/.local/share/Steam/config/config.vdf"
