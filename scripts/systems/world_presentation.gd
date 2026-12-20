@@ -20,8 +20,8 @@ func _setup_lighting() -> void:
 	g.sun = DirectionalLight3D.new()
 	g.sun.name = "Sun"
 	g.sun.shadow_enabled = true
-	g.sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	g.sun.directional_shadow_max_distance = 175.0
+	g.sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	g.sun.directional_shadow_max_distance = 110.0
 	g.sun.directional_shadow_split_1 = 0.08
 	g.sun.directional_shadow_split_2 = 0.22
 	g.sun.directional_shadow_split_3 = 0.5

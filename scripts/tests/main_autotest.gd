@@ -92,6 +92,9 @@ func _autotest_tick() -> void:
 			_autotest_check(g.objective()["kind"] == "pickup"
 				and g.objective()["text"].begins_with("◆"),
 				"objective glyph matches the pickup marker shape")
+			_autotest_check(int(g.village.get("static_batch_count", 0)) > 0
+				and int(g.village.get("static_batch_instances", 0)) > 100,
+				"static village meshes are batched into MultiMeshes")
 			_autotest_check(g.audio._streams.has("music") and g.audio._streams.has("bell"),
 				"synthesised music and bell exist")
 			for bus_name in ["Master", "Music", "SFX", "Ambience", "UI", "Voice"]:

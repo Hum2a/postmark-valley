@@ -57,7 +57,99 @@ func build(parent: Node3D) -> Dictionary:
 	refs["sheep"] = _sheep_anim
 	refs["flutter"] = _flutter
 	refs["birds"] = _birds
+	_batch_static_meshes(village)
 	return refs
+
+
+func _collect_node_ids(value: Variant, ids: Dictionary) -> void:
+	if value is Node:
+		ids[(value as Node).get_instance_id()] = true
+	elif value is Dictionary:
+		for item in (value as Dictionary).values():
+			_collect_node_ids(item, ids)
+	elif value is Array:
+		for item in (value as Array):
+			_collect_node_ids(item, ids)
+
+
+func _has_dynamic_ancestor(node: Node, root: Node, dynamic_ids: Dictionary) -> bool:
+	var cur: Node = node
+	while cur != null and cur != root:
+		if dynamic_ids.has(cur.get_instance_id()):
+			return true
+		cur = cur.get_parent()
+	return false
+
+
+func _relative_transform(node: Node3D, root: Node3D) -> Transform3D:
+	var xf := node.transform
+	var cur := node.get_parent()
+	while cur != null and cur != root:
+		if cur is Node3D:
+			xf = (cur as Node3D).transform * xf
+		cur = cur.get_parent()
+	return xf
+
+
+func _batch_static_meshes(village: Node3D) -> void:
+	# Static geometry sharing a mesh and material becomes one MultiMesh draw.
+	# Anything referenced by refs (animated markers, NPCs, foliage visibility,
+	# gates, weather, route blockers, etc.) keeps its own nodes.
+	var dynamic_ids: Dictionary = {}
+	_collect_node_ids(refs, dynamic_ids)
+	var batches: Dictionary = {}
+	var stack: Array[Node] = [village]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		for child in cur.get_children():
+			stack.append(child)
+			if not (child is MeshInstance3D):
+				continue
+			var mi := child as MeshInstance3D
+			if mi.mesh == null or mi.get_child_count() > 0 or not mi.visible:
+				continue
+			if _has_dynamic_ancestor(mi, village, dynamic_ids):
+				continue
+			var mat: Material = mi.material_override
+			var key := "%d|%d|%d|%d" % [mi.mesh.get_instance_id(),
+				mat.get_instance_id() if mat != null else 0,
+				int(mi.cast_shadow), mi.layers]
+			var entry: Dictionary = batches.get(key, {
+				"mesh": mi.mesh, "material": mat, "cast_shadow": mi.cast_shadow,
+				"layers": mi.layers, "instances": []})
+			(entry["instances"] as Array).append({
+				"node": mi, "transform": _relative_transform(mi, village)})
+			batches[key] = entry
+	var batch_index := 0
+	var batch_instances := 0
+	for entry_value in batches.values():
+		var entry: Dictionary = entry_value
+		var items: Array = entry["instances"]
+		if items.size() < 2:
+			continue
+		var multi := MultiMesh.new()
+		multi.transform_format = MultiMesh.TRANSFORM_3D
+		multi.mesh = entry["mesh"]
+		multi.instance_count = items.size()
+		for i in items.size():
+			var item: Dictionary = items[i]
+			multi.set_instance_transform(i, item["transform"])
+			var old := item["node"] as MeshInstance3D
+			var parent := old.get_parent()
+			if parent != null:
+				parent.remove_child(old)
+			old.queue_free()
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "StaticBatch%d" % batch_index
+		mmi.multimesh = multi
+		mmi.material_override = entry["material"]
+		mmi.cast_shadow = int(entry["cast_shadow"])
+		mmi.layers = int(entry["layers"])
+		village.add_child(mmi)
+		batch_index += 1
+		batch_instances += items.size()
+	refs["static_batch_count"] = batch_index
+	refs["static_batch_instances"] = batch_instances
 
 
 # --- small building blocks ---------------------------------------------------

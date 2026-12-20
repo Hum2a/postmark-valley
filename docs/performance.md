@@ -91,3 +91,35 @@ Village construction was 30% faster by the median. Title readiness fluctuated
 more than village construction. This is not a first-render measurement or
 verification of the three-second target on a mid-range PC. That still needs a
 normal graphical launch on representative hardware with assets already imported.
+
+## Web render pass (#286)
+
+Two changes target the single-threaded WebGL build:
+
+- Static village geometry that shares a mesh and material is folded into
+  `MultiMeshInstance3D` batches during `VillageBuilder.build`. Dynamic and
+  referenced nodes (markers, NPCs, trees that sway, gates, season toggles,
+  flowers, snow caps, weather particles, stamps) stay as individual nodes.
+- Compatibility renderer settings are lighter: 3D MSAA off (was 4x), the
+  directional shadow map is 2048 (was 4096), soft shadow filter quality 2
+  (was 3), directional shadows use 2 splits (was 4) and cover 110 m (was 175 m).
+
+Same-machine comparison on 20 December 2026 using the benchmark command above:
+Windows 11, AMD Ryzen 7 5800H, NVIDIA RTX 3070 Laptop, Godot 4.7.2 Standard,
+Compatibility renderer, 1280x720, VSync off.
+
+| Measurement (12 views) | Before | After |
+| --- | ---: | ---: |
+| Draw calls/frame, Spring post office | 3,338.6 | 1,253.0 |
+| Draw calls/frame, Spring cottage lane | 1,886.0 | 954.8 |
+| Draw calls/frame, Spring riverside path | 2,680.0 | 1,095.6 |
+| Lowest FPS across views | 99.38 | 106.02 |
+| Highest P95 frame time | 12.22 ms | 13.23 ms |
+| Peak video memory | 82.64 MiB | 54.56 MiB |
+| Peak static memory | 109.11 MiB | 104.75 MiB |
+
+The draw-call and video-memory reductions are the useful web result; the desktop
+RTX 3070 was not GPU-bound in either run, so its FPS does not predict browser
+behaviour. This has not yet been profiled in the live web browser build or
+checked with a 10-minute web playtest - that evidence is still needed before
+closing #286.
