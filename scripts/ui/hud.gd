@@ -213,8 +213,7 @@ func _setup_ui() -> void:
 	g._caption_label.custom_minimum_size = Vector2(600, 0)
 	g._caption_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	g._caption_label.visible = false
-	var hint = _make_label(g._hud,
-		tr("W/S ride  •  A/D steer  •  Space brake  •  E interact  •  B bell  •  R post office  •  Esc pause"),
+	var hint = _make_label(g._hud, _base_controls_hint(),
 		16, Color(1, 1, 1, 0.85))
 	g._hint_label = hint
 	hint.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
@@ -255,6 +254,10 @@ func _build_sorting() -> void:
 
 
 func _maybe_open_sorting() -> void:
+	# Day 1-2 are for learning to ride and deliver; the sorting mini-game is
+	# introduced on Day 3 (docs/story-script.md) so it never blocks first launch.
+	if g.day_cycle.day < 3:
+		return
 	if g.sorting_enabled and not g.sorting_done_today and not g._autotest \
 			and not g.delivery_manager.picked_up_today and g.state == GameState.PLAYING:
 		_open_sorting()
@@ -530,11 +533,20 @@ func _toast(text: String) -> void:
 	g._toast_timer = 4.5
 
 
+func _base_controls_hint() -> String:
+	return tr("W/S ride  •  A/D steer  •  Space brake  •  E interact  •  B bell  •  R post office  •  Esc pause")
+
+
 func _update_hud() -> void:
 	var hud_visible = g.is_riding() or g.state == GameState.CUTSCENE
 	g._status_panel.visible = hud_visible
 	g._objective_panel.visible = hud_visible
 	g._hint_label.visible = hud_visible
+	var hint_text: String = g.tutorial_hint()
+	if hint_text == "":
+		hint_text = _base_controls_hint()
+	if g._hint_label.text != hint_text:
+		g._hint_label.text = hint_text
 	g._status_label.text = tr("%s  •  %s  •  %s\n%s  •  Delivered: %d/%d\nTrust: %d  •  %s km/h") % [
 		g.day_cycle.calendar_text(), g.day_cycle.time_string(), g.season_manager.season_name(),
 		g.delivery_manager.satchel_summary(), g.delivery_manager.delivered_count(),

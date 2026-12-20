@@ -27,7 +27,8 @@ the hill treacherous.
 
 Follow the compass at the top of the screen: it always points at your next
 stop, with the distance. Floating parcels and light beacons mark the houses
-that are waiting.
+that are waiting. On Day 1 a tutorial hint in the bottom-left corner tells you
+what to do next; the sorting mini-game starts on Day 3.
 
 **The village:** post office, village shop, five cottages (Rose, Brook,
 Hilltop, Orchard, Pond), Valley Farm with sheep, a river with Brook Bridge,
