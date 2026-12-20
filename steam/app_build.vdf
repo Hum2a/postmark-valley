@@ -1,0 +1,23 @@
+// SteamPipe app build template for Postmark Valley.
+// Replace YOUR_APP_ID, YOUR_WINDOWS_DEPOT_ID, and YOUR_LINUX_DEPOT_ID with your
+// Steamworks IDs before uploading locally (or let CI substitute them from
+// GitHub Actions secrets). Do NOT commit real credentials or secrets.
+//
+// SetLive is locked to "beta" so uploads never modify the default/public branch.
+// Setting a build live on the default branch is always done manually by Humza
+// in the Steamworks partner portal.
+
+"AppBuild"
+{
+	"AppID" "YOUR_APP_ID"
+	"Desc" "Postmark Valley build"
+	"BuildOutput" "../builds/steam-output"
+	"ContentRoot" "../builds"
+	"SetLive" "beta"
+	"Preview" "1"
+	"Depots"
+	{
+		"YOUR_WINDOWS_DEPOT_ID" "depot_windows.vdf"
+		"YOUR_LINUX_DEPOT_ID" "depot_linux.vdf"
+	}
+}

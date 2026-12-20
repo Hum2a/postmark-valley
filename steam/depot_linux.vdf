@@ -1,0 +1,18 @@
+// SteamPipe depot template for the Linux x86_64 build of Postmark Valley.
+// Replace YOUR_LINUX_DEPOT_ID with the Linux depot ID from Steamworks.
+// Expects ./build.sh linux output in builds/linux/.
+
+"DepotBuild"
+{
+	"DepotID" "YOUR_LINUX_DEPOT_ID"
+	"ContentRoot" "../builds/linux"
+	"FileMapping"
+	{
+		"LocalPath" "*"
+		"DepotPath" "."
+		"Recursive" "1"
+	}
+	"FileExclusion" "*.debug"
+	"FileExclusion" "*.import"
+	"FileExclusion" "*.tmp"
+}
