@@ -74,6 +74,17 @@ jobs:
           test -f builds/windows/postmark-valley.exe
           test -f builds/linux/postmark-valley.x86_64
 
+      - name: Verify Linux build (headless autotest)
+        run: |
+          set -euo pipefail
+          chmod +x builds/linux/postmark-valley.x86_64
+          timeout 300 ./builds/linux/postmark-valley.x86_64 --headless --autotest 2>&1 | tee "$RUNNER_TEMP/linux-autotest.log"
+          if ! grep -q "AUTOTEST PASS" "$RUNNER_TEMP/linux-autotest.log"; then
+            echo "The exported Linux binary did not print AUTOTEST PASS, so this check fails."
+            exit 1
+          fi
+          echo "Exported Linux binary autotest check passed."
+
       - name: Upload Windows build
         uses: actions/upload-artifact@v4
         with:
