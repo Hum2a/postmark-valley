@@ -104,6 +104,25 @@ func _autotest_tick() -> void:
 			_autotest_check(int(g.village.get("static_batch_count", 0)) > 0
 				and int(g.village.get("static_batch_instances", 0)) > 100,
 				"static village meshes are batched into MultiMeshes")
+			# #286: slow-changing sky and HUD text must not be rewritten every frame.
+			var sky_before: int = g._world.sky_update_count
+			g._world._update_sky_and_lamps(1.0 / 60.0)
+			var sky_primed: int = g._world.sky_update_count
+			for _i in 120:
+				g._world._update_sky_and_lamps(1.0 / 60.0)
+			_autotest_check(g._world.sky_update_count == sky_primed and sky_primed - sky_before <= 1,
+				"sky and environment are not re-applied while the clock barely moves")
+			g.day_cycle.advance_hours(0.02)
+			g._world._update_sky_and_lamps(1.0 / 60.0)
+			_autotest_check(g._world.sky_update_count == sky_primed + 1,
+				"sky and environment refresh once the clock has moved on")
+			g.day_cycle.time_of_day -= 0.02
+			g._ui._update_hud()
+			var hud_before: int = g._ui.hud_refresh_count
+			for _i in 60:
+				g._ui._update_hud_throttled(1.0 / 60.0)
+			_autotest_check(g._ui.hud_refresh_count - hud_before <= 11,
+				"HUD text refreshes about ten times a second, not every frame")
 			_autotest_check(g.audio._streams.has("music") and g.audio._streams.has("bell"),
 				"synthesised music and bell exist")
 			for bus_name in ["Master", "Music", "SFX", "Ambience", "UI", "Voice"]:

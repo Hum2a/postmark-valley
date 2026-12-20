@@ -52,6 +52,9 @@ func _setup_lighting() -> void:
 	var sky = Sky.new()
 	sky.sky_material = g.sky_material
 	sky.process_mode = Sky.PROCESS_MODE_AUTOMATIC
+	# The sky only lights soft reflections here (ambient is a plain colour), so
+	# the smallest sensible radiance map is plenty and far cheaper to refresh.
+	sky.radiance_size = Sky.RADIANCE_SIZE_64
 	g.environment.background_mode = Environment.BG_SKY
 	g.environment.sky = sky
 	g.environment.background_energy_multiplier = 1.0
@@ -83,6 +86,7 @@ func _setup_lighting() -> void:
 
 
 func _apply_season() -> void:
+	_lamp_applied = -1000.0  # season toggles fireflies; re-apply the lamp state
 	var season: int = g.season_manager.current_season
 	var riverside: int = g.season_manager.get_route_state("riverside_path")
 	var pond: int = g.season_manager.get_route_state("pond_crossing")
@@ -144,10 +148,38 @@ func _apply_season() -> void:
 		g.sun.light_color = grades[season]
 
 
+# One in-game hour is 60 real seconds, so the sky moves very slowly. Rewriting
+# the procedural sky and Environment every frame forces the renderer to treat
+# the sky as changed each frame (radiance cubemap refresh, uniform uploads),
+# which is costly in the single-threaded WebGL build (#286). Re-apply it only
+# when the time of day has moved this far (about 0.3 s of real time).
+const SKY_UPDATE_HOUR_STEP: float = 0.005
+const LAMP_UPDATE_STEP: float = 0.002
+var _sky_hour_applied: float = -1000.0
+var _lamp_applied: float = -1000.0
+var sky_update_count: int = 0
+
+
 func _update_sky_and_lamps(delta: float = 1.0 / 60.0) -> void:
 	g.day_cycle.apply_to_sun(g.sun)
+	var hour_now: float = g.day_cycle.time_of_day
+	if absf(hour_now - _sky_hour_applied) >= SKY_UPDATE_HOUR_STEP:
+		_sky_hour_applied = hour_now
+		sky_update_count += 1
+		_apply_sky(hour_now)
 	var daylight: float = clampf(sin(g.day_cycle.sun_angle()), 0.0, 1.0)
-	var hour: float = g.day_cycle.time_of_day
+	var lamp_target = clampf((0.38 - daylight) / 0.24, 0.0, 1.0)
+	g._lamp_amount = lerpf(g._lamp_amount, lamp_target,
+		1.0 - exp(-2.8 * clampf(delta, 0.0, 0.05)))
+	if absf(g._lamp_amount - _lamp_applied) >= LAMP_UPDATE_STEP \
+			or (g._lamp_amount == lamp_target and _lamp_applied != g._lamp_amount):
+		_lamp_applied = g._lamp_amount
+		_apply_lamps()
+	g.bike.call("set_headlamp", g._lamp_amount > 0.35 and g.is_riding())
+
+
+func _apply_sky(hour: float) -> void:
+	var daylight: float = clampf(sin(g.day_cycle.sun_angle()), 0.0, 1.0)
 	var dusk = clampf(1.0 - minf(absf(hour - 18.2), absf(hour - 6.2)) / 1.7, 0.0, 1.0)
 	var day_top = Color(0.3, 0.56, 0.9)
 	var night_top = Color(0.025, 0.045, 0.13)
@@ -170,9 +202,9 @@ func _update_sky_and_lamps(delta: float = 1.0 / 60.0) -> void:
 	g.environment.glow_intensity = lerpf(0.55, 0.26, daylight)
 	if g.moon:
 		g.moon.light_energy = lerpf(0.34, 0.0, clampf(daylight * 2.2, 0.0, 1.0))
-	var lamp_target = clampf((0.38 - daylight) / 0.24, 0.0, 1.0)
-	g._lamp_amount = lerpf(g._lamp_amount, lamp_target,
-		1.0 - exp(-2.8 * clampf(delta, 0.0, 0.05)))
+
+
+func _apply_lamps() -> void:
 	for light in g.village["lamp_lights"]:
 		(light as OmniLight3D).light_energy = 1.55 * g._lamp_amount
 	(g.village["lamp_globe_material"] as StandardMaterial3D).emission_energy_multiplier = \
@@ -182,7 +214,6 @@ func _update_sky_and_lamps(delta: float = 1.0 / 60.0) -> void:
 	if g.village.has("fireflies"):
 		(g.village["fireflies"] as Node3D).visible = g._lamp_amount > 0.45 and \
 			g.season_manager.current_season != g.SeasonManagerScript.Season.WINTER
-	g.bike.call("set_headlamp", g._lamp_amount > 0.35 and g.is_riding())
 
 
 func _animate_world(delta: float) -> void:
