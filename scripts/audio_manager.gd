@@ -1,6 +1,6 @@
-# AudioManager — every sound is synthesised in code at startup.
-# No audio files, nothing downloaded: a bike bell, pickup/delivery chimes,
-# UI clicks and a gentle looping music bed of soft chords and plucks.
+# AudioManager — sound effects are synthesised in code at startup.
+# The title music uses the same generated samples stored as a WAV, so its
+# 32-second loop does not have to be synthesised on every launch.
 extends Node
 class_name AudioManager
 
@@ -52,7 +52,11 @@ func _ready() -> void:
 	_streams["gate"] = _melody([392.0, 523.25, 659.25], 0.18, 0.38)
 	_streams["tick"] = _tone([2400.0], 0.03, 0.16, 60.0)
 	_streams["thud"] = _tone([90.0, 60.0], 0.18, 0.5, 14.0)
-	_streams["music"] = _music_loop()
+	var music: AudioStreamWAV = preload("res://data/title_music.wav")
+	music.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	music.loop_begin = 0
+	music.loop_end = 32 * SAMPLE_RATE
+	_streams["music"] = music
 	_streams["wind"] = _wind_loop()
 	_wind_player = AudioStreamPlayer.new()
 	_wind_player.stream = _streams["wind"]
@@ -300,43 +304,3 @@ func _melody(notes: Array, note_seconds: float, gain: float) -> AudioStreamWAV:
 			var env := exp(-5.0 * t)
 			samples[i] += (sin(TAU * freq * t) + 0.35 * sin(TAU * freq * 2.0 * t)) * env * gain * 0.75
 	return _wav(samples)
-
-
-func _music_loop() -> AudioStreamWAV:
-	# 32 seconds: four soft chords (C – Am – F – G) with a sparse plucked
-	# melody on top. Slow attack/release pads so the loop point is seamless.
-	var seconds := 32.0
-	var count := int(seconds * SAMPLE_RATE)
-	var samples := PackedFloat32Array()
-	samples.resize(count)
-	var chords: Array = [
-		[130.81, 196.0, 261.63, 329.63],
-		[110.0, 164.81, 220.0, 261.63],
-		[87.31, 130.81, 174.61, 220.0],
-		[98.0, 146.83, 196.0, 246.94],
-	]
-	var chord_len := seconds / chords.size()
-	for c in chords.size():
-		var start := int(c * chord_len * SAMPLE_RATE)
-		var length := int(chord_len * SAMPLE_RATE)
-		for i in length:
-			var idx := (start + i) % count
-			var t := float(i) / SAMPLE_RATE
-			var env := sin(PI * float(i) / float(length))
-			env = env * env
-			var v := 0.0
-			for f in chords[c]:
-				v += sin(TAU * float(f) * t) + 0.25 * sin(TAU * float(f) * 2.0 * t)
-			samples[idx] += v / chords[c].size() * env * 0.16
-	# Plucked melody: pentatonic, one note every 2 seconds, deterministic.
-	var scale: Array = [523.25, 587.33, 659.25, 783.99, 880.0, 783.99, 659.25, 587.33]
-	var pattern: Array = [0, 2, 4, 2, 5, 4, 2, 1, 0, 2, 3, 2, 4, 6, 4, 2]
-	for n in pattern.size():
-		var start := int(n * 2.0 * SAMPLE_RATE)
-		var freq := float(scale[pattern[n] % scale.size()])
-		var length := int(1.8 * SAMPLE_RATE)
-		for i in length:
-			var idx := (start + i) % count
-			var t := float(i) / SAMPLE_RATE
-			samples[idx] += sin(TAU * freq * t) * exp(-2.2 * t) * 0.10
-	return _wav(samples, true)
