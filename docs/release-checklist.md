@@ -4,6 +4,7 @@ Draft plan; Steam steps only happen once Humza authorises the page/fee.
 Nothing here authorises spending, posting or deploying by itself.
 
 ## Release candidate (T-14 to T-7 days)
+- [ ] Follow `docs/release-candidate.md` for the `v1.0.0-rc` tag, the manual Release candidate workflow, smoke checks, freeze rules, and the go/no-go gate
 - [ ] Feature freeze; only bug fixes merge, each with autotest green
 - [ ] `./build.sh test` PASS on a fresh clone; note the check count
 - [ ] Human playtest: full week, save/quit/reload, ending, free roam (MUD-2)
