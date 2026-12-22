@@ -16,6 +16,9 @@ In plain English:
 | `depot_windows.vdf` | Packages `builds/windows/` (expects `postmark-valley.exe`). |
 | `depot_linux.vdf` | Packages `builds/linux/` (expects `postmark-valley.x86_64`). |
 
+Linux and Steam Deck launch options (executable name, Steam Linux Runtime,
+Steamworks checklist) are in `docs/steam-linux-launch.md`.
+
 ## Placeholders to replace
 
 Once the Steamworks app and depots exist, replace these placeholders (in a
