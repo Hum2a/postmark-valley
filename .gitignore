@@ -9,3 +9,6 @@ node_modules/
 # user://savegame.json lives outside the repo
 # OS
 .DS_Store
+# Python helper scripts (post-launch digest tests)
+__pycache__/
+*.pyc
