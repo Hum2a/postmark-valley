@@ -350,9 +350,10 @@ scripts/
   audio_manager.gd         # synthesised music + sound effects, volume/mute
 tools/
   screenshot_harness.gd    # renders PNG viewpoints of the real game
-docs/
+  docs/
   test-plan.md                      # smoke test and full checklist for each build
   release-candidate.md              # RC tag, freeze rules, and go/no-go gate
   steam-cozy-game-decision-aid.md   # concept, twist options, Steam notes
   postman-vertical-slice-plan.md    # the original vertical-slice plan
+  post-launch-monitoring.md         # read-only Steam review and bug digest (after launch)
 ```

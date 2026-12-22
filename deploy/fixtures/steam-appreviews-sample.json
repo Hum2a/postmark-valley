@@ -1,0 +1,57 @@
+{
+  "_comment": "FIXTURE ONLY. Invented reviews for local tests. Not real Steam data and not Postmark Valley reviews.",
+  "success": 1,
+  "query_summary": {
+    "num_reviews": 2,
+    "review_score": 5,
+    "review_score_desc": "Very Positive",
+    "total_positive": 1,
+    "total_negative": 1,
+    "total_reviews": 2
+  },
+  "reviews": [
+    {
+      "recommendationid": "fixture-1",
+      "author": {
+        "steamid": "FIXTURE_STEAMID_1",
+        "num_games_owned": 1,
+        "num_reviews": 1,
+        "playtime_forever": 90,
+        "playtime_at_review": 80
+      },
+      "language": "english",
+      "review": "FIXTURE review: the bike felt gentle and the village was easy to read.",
+      "timestamp_created": 1766361600,
+      "timestamp_updated": 1766361600,
+      "voted_up": true,
+      "votes_up": 2,
+      "votes_funny": 0,
+      "comment_count": 0,
+      "steam_purchase": true,
+      "received_for_free": false,
+      "written_during_early_access": false
+    },
+    {
+      "recommendationid": "fixture-2",
+      "author": {
+        "steamid": "FIXTURE_STEAMID_2",
+        "num_games_owned": 1,
+        "num_reviews": 1,
+        "playtime_forever": 20,
+        "playtime_at_review": 20
+      },
+      "language": "english",
+      "review": "FIXTURE review: got stuck on the hill and could not find the pause menu.",
+      "timestamp_created": 1766448000,
+      "timestamp_updated": 1766448000,
+      "voted_up": false,
+      "votes_up": 1,
+      "votes_funny": 0,
+      "comment_count": 1,
+      "steam_purchase": true,
+      "received_for_free": false,
+      "written_during_early_access": false
+    }
+  ],
+  "cursor": "fixture-cursor"
+}

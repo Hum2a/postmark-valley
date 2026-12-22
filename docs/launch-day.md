@@ -10,7 +10,7 @@ Europe/London; Steam releases often suit early evening UK time.
 | T-2h | Autotest on the exact release build; smoke test Windows/Linux/web; check save/load once more. |
 | T-0 | Humza presses release. Verify page live logged-out; buy/download test. |
 | T+15m | Announcement post + launch devlog (#122) + social cutdowns (#123). Pin the support/bug-report route. |
-| T+1h | First check: reviews, discussions, crash reports. Reply kindly, fix nothing in a panic. |
+| T+1h | First check: reviews, discussions, crash reports. A read-only digest is in `docs/post-launch-monitoring.md`. Reply kindly, and only with Humza's approval. Fix nothing in a panic. |
 | T+3h | Curator/press follow-up only to those who asked for launch-day keys (#127). |
 | T+6h | Wishlist/sales snapshot for the record; thank-you post if numbers are shareable. |
 | Evening | Triage list for tomorrow: game-breaking (hotfix), annoying (1.1), wishes (post-launch doc). Stop working at a sane hour. |

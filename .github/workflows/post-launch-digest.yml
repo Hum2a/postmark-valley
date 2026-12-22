@@ -1,0 +1,106 @@
+# Manual, read-only post-launch digest for issue #153 (R13).
+#
+# Safety rules:
+# - Runs ONLY on workflow_dispatch (never on push, PR, or schedule).
+# - Reads public Steam reviews and GitHub issues labelled `bug`.
+# - Never replies, comments, labels, closes, deploys, or publishes.
+# - Does not invent a Steam App ID. Leave the input blank until the real
+#   store page exists. Optional secret STEAM_APP_ID is the same name used
+#   by steam-upload.yml; this workflow never writes that secret.
+# - Free GitHub-hosted runner only. No paid Steamworks key is required.
+#
+# Activation of a live routine waits on #149 (Steam review / launch).
+# Do not add a schedule until Humza asks after launch.
+
+name: Post-launch digest
+
+on:
+  workflow_dispatch:
+    inputs:
+      steam_app_id:
+        description: "Numeric Steam App ID. Leave blank until the real store page exists. Do not invent one."
+        required: false
+        type: string
+        default: ""
+      bug_state:
+        description: "Which GitHub issues labelled bug to list"
+        required: false
+        type: choice
+        options:
+          - open
+          - closed
+          - all
+        default: open
+      num_reviews:
+        description: "How many recent public Steam reviews to request (1-100)"
+        required: false
+        type: string
+        default: "20"
+
+permissions:
+  contents: read
+  issues: read
+
+concurrency:
+  group: post-launch-digest
+  cancel-in-progress: false
+
+jobs:
+  digest:
+    name: Read-only reviews and bugs digest
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build Markdown digest
+        env:
+          INPUT_STEAM_APP_ID: ${{ inputs.steam_app_id }}
+          SECRET_STEAM_APP_ID: ${{ secrets.STEAM_APP_ID }}
+          INPUT_BUG_STATE: ${{ inputs.bug_state }}
+          INPUT_NUM_REVIEWS: ${{ inputs.num_reviews }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          APP_ID="${INPUT_STEAM_APP_ID}"
+          if [ -z "$APP_ID" ]; then
+            APP_ID="${SECRET_STEAM_APP_ID:-}"
+          fi
+
+          if [ -n "$APP_ID" ] && ! [[ "$APP_ID" =~ ^[0-9]+$ ]]; then
+            echo "::error::Steam App ID must be numeric when provided. Leave it blank until the real store page exists."
+            exit 1
+          fi
+
+          if ! [[ "${INPUT_NUM_REVIEWS}" =~ ^[0-9]+$ ]]; then
+            echo "::error::num_reviews must be a whole number."
+            exit 1
+          fi
+
+          OUT="$RUNNER_TEMP/post-launch-digest.md"
+          python3 deploy/post-launch-digest.py \
+            --steam-app-id "$APP_ID" \
+            --repo "$GITHUB_REPOSITORY" \
+            --bug-state "$INPUT_BUG_STATE" \
+            --num-reviews "$INPUT_NUM_REVIEWS" \
+            --output "$OUT"
+
+          {
+            echo "Read-only digest. This workflow never replies to reviews or issues."
+            echo ""
+            cat "$OUT"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "DIGEST_OUT=$OUT" >> "$GITHUB_ENV"
+
+      - name: Upload digest artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: post-launch-digest-${{ github.run_id }}
+          path: ${{ runner.temp }}/post-launch-digest.md
+          retention-days: 7
+          if-no-files-found: warn

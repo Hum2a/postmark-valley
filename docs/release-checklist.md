@@ -31,7 +31,7 @@ Nothing here authorises spending, posting or deploying by itself.
 - [ ] Final build uploaded and set live by Humza
 - [ ] Store page checked logged-out; purchase/download tested
 - [ ] Announcement posted (Humza), devlog published
-- [ ] Watch: reviews, crash/bug reports, wishlist/sales dashboard
+- [ ] Watch: reviews, crash/bug reports, wishlist/sales dashboard (`docs/post-launch-monitoring.md` for the read-only digest)
 
 ## Day after
 - [ ] Triage every bug report; hotfix only for game-breaking issues
