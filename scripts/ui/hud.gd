@@ -537,7 +537,26 @@ func _base_controls_hint() -> String:
 	return tr("W/S ride  •  A/D steer  •  Space brake  •  E interact  •  B bell  •  R post office  •  Esc pause")
 
 
+# Text relayout (font shaping) is the expensive part of a HUD refresh, and in the
+# single-threaded web build it runs on the main thread. Refresh the text a few
+# times a second instead of every frame (#286); only the cheap prompt pulse
+# stays per-frame.
+const HUD_REFRESH_SECONDS: float = 0.1
+var _hud_timer: float = 0.0
+var hud_refresh_count: int = 0
+
+
+func _update_hud_throttled(delta: float) -> void:
+	_hud_timer -= delta
+	if _hud_timer <= 0.0:
+		_hud_timer = HUD_REFRESH_SECONDS
+		_update_hud()
+	elif g._prompt_label.text != "":
+		g._prompt_label.modulate.a = 0.82 + sin(g._elapsed * 4.0) * 0.18
+
+
 func _update_hud() -> void:
+	hud_refresh_count += 1
 	var hud_visible = g.is_riding() or g.state == GameState.CUTSCENE
 	g._status_panel.visible = hud_visible
 	g._objective_panel.visible = hud_visible
@@ -547,14 +566,15 @@ func _update_hud() -> void:
 		hint_text = _base_controls_hint()
 	if g._hint_label.text != hint_text:
 		g._hint_label.text = hint_text
-	g._status_label.text = tr("%s  •  %s  •  %s\n%s  •  Delivered: %d/%d\nTrust: %d  •  %s km/h") % [
+	var status_text: String = tr("%s  •  %s  •  %s\n%s  •  Delivered: %d/%d\nTrust: %d  •  %s km/h") % [
 		g.day_cycle.calendar_text(), g.day_cycle.time_string(), g.season_manager.season_name(),
 		g.delivery_manager.satchel_summary(), g.delivery_manager.delivered_count(),
 		g.delivery_manager.parcels_total(), g.delivery_manager.trust,
 		str(int(round(g.bike.call("speed_kmh"))))]
 	var request_line: String = g.requests.hud_text()
 	if request_line != "":
-		g._status_label.text += "\n" + request_line
+		status_text += "\n" + request_line
+	g._status_label.text = status_text
 	var obj = g.objective()
 	var target_pos: Vector3 = obj["position"]
 	var dist = g.bike.global_position.distance_to(target_pos)

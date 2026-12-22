@@ -123,3 +123,27 @@ RTX 3070 was not GPU-bound in either run, so its FPS does not predict browser
 behaviour. This has not yet been profiled in the live web browser build or
 checked with a 10-minute web playtest - that evidence is still needed before
 closing #286.
+
+## Per-frame churn pass (#286)
+
+The first web pass cut draw calls and video memory but the issue still needs a
+browser profile. This pass removes per-frame work that was repeated although
+its inputs change slowly. It is a code-path change checked by the autotest, not
+a measured frame-time result.
+
+- The procedural sky, `Environment` (fog, ambient, tonemap, glow) and lamp
+  materials were rewritten every frame. One in-game hour is 60 real seconds, so
+  they now re-apply only after the clock moves 0.005 h (about 0.3 s), and the
+  lamp state only when it changes by 0.002. In the Compatibility renderer a
+  changed sky also refreshes its radiance map, so the map is now 64 instead of
+  the default 256.
+- The HUD rebuilt and re-assigned its labels every frame, and the status label
+  was assigned twice when a request was active (two text relayouts). Text now
+  refreshes every 0.1 s with a single assignment; only the prompt pulse stays
+  per-frame. The prompt search (`_nearest_interactable`, which builds about
+  fifteen dictionaries) runs on that cadence too.
+
+The autotest counts both (`sky_update_count`, `hud_refresh_count`). Still
+needed to close #286: a browser profile before and after, and a 10 minute web
+playtest. Profile in Chrome (Performance tab, `index.html` served over HTTPS)
+and look for long tasks that recur every few seconds.
