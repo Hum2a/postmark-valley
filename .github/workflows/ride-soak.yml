@@ -1,0 +1,91 @@
+# Manual headless riding memory soak for issue #80.
+# Runs only when someone starts it from the Actions tab (workflow_dispatch).
+# It never runs on push or pull request, so it does not spend CI minutes
+# unless a person asks for a soak. This workflow does not deploy the game
+# and does not read any secrets.
+#
+# Uses a free standard GitHub-hosted Linux runner (ubuntu-latest) and the
+# same Godot 4.7.2 editor setup as CI. The soak script writes:
+#   $RUNNER_TEMP/postmark-soak/memory.csv
+#   $RUNNER_TEMP/postmark-soak/memory.svg
+#   $RUNNER_TEMP/postmark-soak/godot.log
+# Those three files are uploaded as artifacts even if the soak step fails.
+
+name: Ride soak
+
+on:
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: "Soak duration in seconds. Default 7200 is the documented 2-hour run. Use 60 for a one-minute smoke test. Minimum 12."
+        required: false
+        type: string
+        default: "7200"
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: ride-soak
+  cancel-in-progress: false
+
+jobs:
+  soak:
+    name: Headless riding memory soak
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Godot 4.7.2
+        uses: ./.github/actions/setup-godot
+        with:
+          version: "4.7.2"
+          templates: "false"
+
+      - name: Validate duration
+        env:
+          SOAK_SECONDS: ${{ inputs.seconds }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SOAK_SECONDS}" ]; then
+            SOAK_SECONDS=7200
+          fi
+          if ! [[ "$SOAK_SECONDS" =~ ^[0-9]+$ ]]; then
+            echo "::error::seconds must be a whole number of seconds, got '$SOAK_SECONDS'."
+            exit 1
+          fi
+          if [ "$SOAK_SECONDS" -lt 12 ]; then
+            echo "::error::seconds must be at least 12 (the soak script rejects shorter runs)."
+            exit 1
+          fi
+          # 7200s soak + 180s import + 120s grace + setup must fit in timeout-minutes: 180.
+          if [ "$SOAK_SECONDS" -gt 7200 ]; then
+            echo "::error::seconds must be 7200 or less so the job stays inside the 180-minute timeout."
+            exit 1
+          fi
+          echo "SOAK_SECONDS=$SOAK_SECONDS" >> "$GITHUB_ENV"
+          echo "SOAK_OUT=$RUNNER_TEMP/postmark-soak" >> "$GITHUB_ENV"
+          echo "Soak duration: ${SOAK_SECONDS}s"
+          echo "Output directory: $RUNNER_TEMP/postmark-soak"
+
+      - name: Run headless riding soak
+        run: |
+          set -euo pipefail
+          test -x "$GODOT"
+          test ! -e "$SOAK_OUT"
+          python3 scripts/tests/ride_soak.py "$SOAK_OUT" --seconds "$SOAK_SECONDS"
+
+      - name: Upload soak artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ride-soak-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/postmark-soak/memory.csv
+            ${{ runner.temp }}/postmark-soak/memory.svg
+            ${{ runner.temp }}/postmark-soak/godot.log
+          retention-days: 14
+          if-no-files-found: warn
