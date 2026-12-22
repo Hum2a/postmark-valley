@@ -335,6 +335,7 @@ wrangler.toml              # Cloudflare hosting settings (web build)
 deploy/                    # web hosting helpers: Worker, wasm compressor, deploy.sh
 AGENTS.md                  # notes for agents, including how to deploy
 .github/workflows/deploy-cloudflare.yml  # Deploy button (Actions tab)
+.github/workflows/release-candidate.yml  # Manual RC build (Actions tab; no deploy)
 icon.svg
 scenes/main.tscn           # root scene (the village is built in code)
 scenes/player_bike.tscn    # the bike. Feel numbers live on this node.
@@ -351,6 +352,7 @@ tools/
   screenshot_harness.gd    # renders PNG viewpoints of the real game
 docs/
   test-plan.md                      # smoke test and full checklist for each build
+  release-candidate.md              # RC tag, freeze rules, and go/no-go gate
   steam-cozy-game-decision-aid.md   # concept, twist options, Steam notes
   postman-vertical-slice-plan.md    # the original vertical-slice plan
 ```

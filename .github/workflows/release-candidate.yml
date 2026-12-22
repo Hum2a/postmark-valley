@@ -1,0 +1,251 @@
+# Manual release-candidate build for Postmark Valley.
+# Runs ONLY when someone starts it from the Actions tab (workflow_dispatch).
+# It never runs on push, pull request, or a tag being created.
+#
+# What it does:
+#   1. Checks out the requested git ref (the real RC uses tag v1.0.0-rc).
+#   2. Runs ./build.sh test and fails unless the log contains AUTOTEST PASS.
+#   3. Builds Windows, Linux, and web artifacts with Godot 4.7.2.
+#   4. Smoke-checks the exported Linux binary and the web files on localhost.
+#   5. Uploads the three builds as workflow artifacts.
+#
+# What it does not do:
+#   - It does not create or push a git tag.
+#   - It does not freeze main.
+#   - It does not deploy the website, upload to Steam, or publish a GitHub Release.
+#   - It does not read any repository secrets.
+#
+# The runbook is docs/release-candidate.md.
+
+name: Release candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Git ref to build (tag, branch, or commit). For the real RC, use v1.0.0-rc after that tag exists."
+        required: true
+        type: string
+        default: "v1.0.0-rc"
+      require_rc_tag:
+        description: "If true, fail unless the checked-out commit is exactly the v1.0.0-rc tag. Set false only for a rehearsal on another ref."
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: release-candidate
+  cancel-in-progress: false
+
+env:
+  GODOT_VERSION: "4.7.2"
+  RC_TAG: "v1.0.0-rc"
+
+jobs:
+  build:
+    name: Autotest and build Windows, Linux, and web
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Validate inputs
+        env:
+          INPUT_REF: ${{ inputs.ref }}
+          INPUT_REQUIRE_RC_TAG: ${{ inputs.require_rc_tag }}
+        run: |
+          set -euo pipefail
+          if [ -z "$INPUT_REF" ]; then
+            echo "::error::Input 'ref' is required."
+            exit 1
+          fi
+          if ! [[ "$INPUT_REF" =~ ^[A-Za-z0-9._/-]+$ ]]; then
+            echo "::error::Input 'ref' may only contain letters, numbers, dots, underscores, slashes, and hyphens."
+            exit 1
+          fi
+          case "$INPUT_REQUIRE_RC_TAG" in
+            true|false) ;;
+            *)
+              echo "::error::require_rc_tag must be true or false, got '$INPUT_REQUIRE_RC_TAG'."
+              exit 1
+              ;;
+          esac
+          echo "Requested ref: $INPUT_REF"
+          echo "Require tag ${RC_TAG}: $INPUT_REQUIRE_RC_TAG"
+
+      - name: Checkout requested ref
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Confirm the RC tag when required
+        env:
+          INPUT_REF: ${{ inputs.ref }}
+          INPUT_REQUIRE_RC_TAG: ${{ inputs.require_rc_tag }}
+        run: |
+          set -euo pipefail
+          HEAD_SHA="$(git rev-parse HEAD)"
+          echo "Checked out ${INPUT_REF} at ${HEAD_SHA}"
+          if [ "$INPUT_REQUIRE_RC_TAG" != "true" ]; then
+            echo "Rehearsal mode: skipping the ${RC_TAG} tag check."
+            exit 0
+          fi
+          if ! git rev-parse -q --verify "refs/tags/${RC_TAG}" >/dev/null; then
+            echo "::error::Tag ${RC_TAG} is not in this checkout. Create and push that tag only after the go/no-go gate in docs/release-candidate.md, or rerun with require_rc_tag=false for a rehearsal."
+            exit 1
+          fi
+          TAG_SHA="$(git rev-parse "${RC_TAG}^{commit}")"
+          if [ "$TAG_SHA" != "$HEAD_SHA" ]; then
+            echo "::error::Checked-out commit ${HEAD_SHA} is not the commit tagged ${RC_TAG} (${TAG_SHA})."
+            exit 1
+          fi
+          echo "HEAD matches tag ${RC_TAG}."
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up Godot 4.7.2 and export templates
+        uses: ./.github/actions/setup-godot
+        with:
+          version: ${{ env.GODOT_VERSION }}
+          templates: "true"
+          desktop: "true"
+
+      - name: Autotest
+        run: |
+          set -euo pipefail
+          ./build.sh test 2>&1 | tee "$RUNNER_TEMP/autotest.log"
+          if ! grep -q "AUTOTEST PASS" "$RUNNER_TEMP/autotest.log"; then
+            echo "::error::The autotest did not print AUTOTEST PASS, so this release-candidate build fails."
+            exit 1
+          fi
+          echo "Release-candidate autotest check passed."
+
+      - name: Export Windows, Linux, and web
+        run: |
+          set -euo pipefail
+          ./build.sh windows
+          ./build.sh linux
+          ./build.sh web
+          test -f builds/windows/postmark-valley.exe
+          test -f builds/linux/postmark-valley.x86_64
+          test -f builds/web/index.html
+          test -f builds/web/index.wasm
+          test -f builds/web/index.pck
+          test -f builds/web/version.json
+
+      - name: Smoke-check the exported Linux binary
+        run: |
+          set -euo pipefail
+          chmod +x builds/linux/postmark-valley.x86_64
+          timeout 300 ./builds/linux/postmark-valley.x86_64 --headless --autotest 2>&1 | tee "$RUNNER_TEMP/linux-autotest.log"
+          if ! grep -q "AUTOTEST PASS" "$RUNNER_TEMP/linux-autotest.log"; then
+            echo "::error::The exported Linux binary did not print AUTOTEST PASS."
+            exit 1
+          fi
+          echo "Exported Linux binary autotest passed."
+
+      - name: Smoke-check the web export on localhost
+        run: |
+          set -euo pipefail
+          python3 -m http.server -d builds/web 8000 >/tmp/rc-web-server.log 2>&1 &
+          server_pid=$!
+          cleanup() { kill "$server_pid" >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            if curl -fsS -o /dev/null --max-time 5 "http://127.0.0.1:8000/"; then
+              break
+            fi
+            if [ "$attempt" -eq 10 ]; then
+              echo "::error::The local web server did not start."
+              cat /tmp/rc-web-server.log || true
+              exit 1
+            fi
+            sleep 1
+          done
+          check() {
+            local path="$1"
+            local code
+            code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 "http://127.0.0.1:8000${path}")"
+            if [ "$code" != "200" ]; then
+              echo "::error::Local web smoke check failed for ${path}: HTTP ${code:-none}"
+              exit 1
+            fi
+            echo "OK   ${path}: HTTP 200"
+          }
+          check "/"
+          check "/index.html"
+          check "/index.wasm"
+          check "/index.pck"
+          check "/version.json"
+          echo "Local web smoke check passed."
+
+      - name: Write a small build manifest
+        env:
+          INPUT_REF: ${{ inputs.ref }}
+          INPUT_REQUIRE_RC_TAG: ${{ inputs.require_rc_tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p builds/rc
+          {
+            echo "Postmark Valley release-candidate build"
+            echo "requested_ref=${INPUT_REF}"
+            echo "require_rc_tag=${INPUT_REQUIRE_RC_TAG}"
+            echo "commit=$(git rev-parse HEAD)"
+            echo "short_commit=$(git rev-parse --short=12 HEAD)"
+            echo "godot=${GODOT_VERSION}"
+            echo "workflow_run=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo "built_at_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } | tee builds/rc/manifest.txt
+          cp builds/rc/manifest.txt builds/windows/rc-manifest.txt
+          cp builds/rc/manifest.txt builds/linux/rc-manifest.txt
+          cp builds/rc/manifest.txt builds/web/rc-manifest.txt
+
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: postmark-valley-rc-windows
+          path: builds/windows/
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Upload Linux build
+        uses: actions/upload-artifact@v4
+        with:
+          name: postmark-valley-rc-linux
+          path: builds/linux/
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Upload web build
+        uses: actions/upload-artifact@v4
+        with:
+          name: postmark-valley-rc-web
+          path: builds/web/
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Job summary
+        if: always()
+        env:
+          INPUT_REF: ${{ inputs.ref }}
+          INPUT_REQUIRE_RC_TAG: ${{ inputs.require_rc_tag }}
+        run: |
+          {
+            echo "## Release candidate build"
+            echo ""
+            echo "This workflow builds artifacts only. It does not tag, freeze, deploy, or publish."
+            echo ""
+            echo "- Requested ref: \`${INPUT_REF}\`"
+            echo "- Require \`${RC_TAG}\`: \`${INPUT_REQUIRE_RC_TAG}\`"
+            echo "- Commit: \`$(git rev-parse HEAD 2>/dev/null || echo unknown)\`"
+            echo "- Runbook: \`docs/release-candidate.md\`"
+            echo ""
+            echo "Download the Windows, Linux, and web artifacts from this run if the jobs are green."
+          } >> "$GITHUB_STEP_SUMMARY"
