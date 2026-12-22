@@ -78,9 +78,22 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x builds/linux/postmark-valley.x86_64
+          # Keep the binary's own exit code. `tee` succeeding is not enough:
+          # a failed autotest still prints later AUTOTEST OK lines, then quits 1.
+          set +e
           timeout 300 ./builds/linux/postmark-valley.x86_64 --headless --autotest 2>&1 | tee "$RUNNER_TEMP/linux-autotest.log"
+          linux_status=${PIPESTATUS[0]}
+          set -e
+          if grep -q "AUTOTEST FAIL" "$RUNNER_TEMP/linux-autotest.log"; then
+            echo "The exported Linux binary printed AUTOTEST FAIL, so this check fails."
+            exit 1
+          fi
           if ! grep -q "AUTOTEST PASS" "$RUNNER_TEMP/linux-autotest.log"; then
             echo "The exported Linux binary did not print AUTOTEST PASS, so this check fails."
+            exit 1
+          fi
+          if [ "$linux_status" -ne 0 ]; then
+            echo "The exported Linux binary exited with status ${linux_status}, so this check fails."
             exit 1
           fi
           echo "Exported Linux binary autotest check passed."
