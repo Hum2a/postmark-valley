@@ -57,6 +57,29 @@ This run ranged from 51.17 to 80.07 FPS across the twelve views, with P95 frame 
 
 No mid-range desktop at 1080p or Steam Deck was measured. This is a development baseline, not an on-device performance guarantee.
 
+## Proposed PC requirements (#81)
+
+These are evidence placeholders for review, **not Steam store requirements**. Confidence
+describes the measurement behind each row, not confidence that the machine meets
+the intended performance target. Leave the store fields unset until the missing
+release-build runs are recorded.
+
+| Candidate tier | CPU | GPU | RAM | OS | Resolution and quality | Measured evidence | Confidence and gap |
+|---|---|---|---|---|---|---|---|
+| Minimum | Undetermined | Undetermined | Undetermined | Undetermined | 1280×720, Low target | No lower-end PC or integrated-GPU release-build result | None. Measure a lower-end PC across all 12 benchmark views, record worst-view P95 frame time, then ride briefly on that build. |
+| Recommended | Undetermined | Undetermined | Undetermined | Undetermined | 1920×1080, default graphics target | No representative mid PC release-build result at 1080p | None. Measure a representative PC across all 12 views, record worst-view P95 frame time, then ride briefly on that build. |
+| Measured reference only | Ryzen 7 5800H | RTX 3070 Laptop GPU | 13.86 GiB visible | Windows 11 Home, build 26300 | 1280×720, default project graphics | One windowed development run at `6eab40c`: 51.17–80.07 FPS and 15.30–24.05 ms P95 across 12 views | High confidence in the recorded configuration and result; no evidence that it is a minimum or a 1080p recommendation. No release-build ride was recorded. |
+
+The reference run predates later rendering changes and does not isolate Low
+quality. Its tracked static and video memory counters do not establish whole
+process RAM or required VRAM. For each candidate tier, record the exact release
+build revision, CPU, GPU, installed RAM, OS, renderer, resolution, quality,
+worst-view P95, and short-ride result before replacing “Undetermined” with a
+store-facing requirement. PR #189 for #59 contained quality presets, but
+`scripts/quality_presets.gd` and `docs/quality-presets.md` are absent from this
+main revision; confirm the intended Low setting is available before that run.
+Its integrated graphics 60 FPS target was not verified by the reference run.
+
 ## Startup: village construction (#79)
 
 The village now shares primitive mesh resources with identical dimensions.
