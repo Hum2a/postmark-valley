@@ -148,6 +148,21 @@ func _autotest_tick() -> void:
 			g._interact()
 			_autotest_check(g.delivery_manager.delivered_count() == 1, "first delivery via interact")
 			_autotest_check(g.delivery_fx_count >= 1, "delivery parcel toss starts")
+			var parcel := g.get_node_or_null("DeliveryParcel") as MeshInstance3D
+			_autotest_check(parcel != null and parcel.global_position.is_equal_approx(
+				g.bike.global_position + Vector3(0, 1.15, 0)), "delivery parcel starts at the basket in world space")
+			# Ensure world placement does not depend on the parent's transform.
+			# Restore the temporary translation synchronously before physics/tweens run.
+			var original_position: Vector3 = g.position
+			g.position += Vector3(5, 3, -7)
+			var expected_pop: Vector3 = g.village["delivery_points"][targets[0]] + Vector3(0, 1.1, 0)
+			g._spawn_delivery_pop(expected_pop)
+			var pop := g.get_node_or_null("DeliveryPop") as CPUParticles3D
+			var pop_at_door := pop != null and pop.global_position.is_equal_approx(expected_pop)
+			if pop != null:
+				pop.queue_free()
+			g.position = original_position
+			_autotest_check(pop_at_door, "delivery pop uses the door's world position under a translated parent")
 			_autotest_check(g.bike.controls_enabled, "delivery does not freeze the player")
 			_autotest_check(g.delivery_manager.garden_shortcut_open, "garden shortcut unlocked by trust")
 		3:
