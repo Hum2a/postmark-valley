@@ -404,8 +404,8 @@ func _spawn_delivery_fx(home_id: String) -> void:
 	var mat = StandardMaterial3D.new()
 	mat.albedo_color = Color(0.8, 0.62, 0.4)
 	parcel.material_override = mat
-	parcel.global_position = start
 	g.add_child(parcel)
+	parcel.global_position = start
 	var tween = g.create_tween()
 	tween.tween_method(func(t: float) -> void:
 		if is_instance_valid(parcel):
@@ -435,7 +435,8 @@ func _spawn_delivery_fx(home_id: String) -> void:
 func _spawn_delivery_pop(at: Vector3) -> void:
 	var pop = CPUParticles3D.new()
 	pop.name = "DeliveryPop"
-	pop.global_position = at
+	# Wait until parented and correctly placed before the first emission.
+	pop.emitting = false
 	pop.amount = 22
 	pop.lifetime = 0.7
 	pop.one_shot = true
@@ -457,6 +458,7 @@ func _spawn_delivery_pop(at: Vector3) -> void:
 	pop.mesh = mesh
 	pop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	g.add_child(pop)
+	pop.global_position = at
 	pop.emitting = true
 	var cleanup = g.create_tween()
 	cleanup.tween_interval(1.0)
