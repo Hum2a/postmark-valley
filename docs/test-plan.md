@@ -31,9 +31,14 @@ changed, update this file in the same pull request.**
    | macOS | `~/Library/Application Support/Godot/app_userdata/Postmark Valley/` |
    | Web | Inside the browser. Clearing the site's data deletes it |
 
-   The save is `savegame.json`. Sound settings are in `settings.json`.
-4. **For a clean start**, move `savegame.json` somewhere else (do this after
-   the automated test). In a browser, use a private window.
+   The saves are `savegame_slot1.json`, `savegame_slot2.json` and
+   `savegame_slot3.json`; the old `savegame.json` is migrated into slot 1 on
+   first open and kept. Settings are in `settings.json`. Each slot can also
+   have a `.bak` backup and a `.tmp` pending write (see
+   [save-recovery.md](save-recovery.md)).
+4. **For a clean start**, move the save files (`savegame_slot*.json`, any
+   `.bak`/`.tmp` files, and the old `savegame.json`) somewhere else (do this
+   after the automated test). In a browser, use a private window.
 
 ## Controls
 
