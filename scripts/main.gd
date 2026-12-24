@@ -259,6 +259,12 @@ func _ready() -> void:
 		audio.start_music()
 	if measure_startup:
 		print("STARTUP village_usec=%d title_ready_usec=%d" % [village_usec, Time.get_ticks_usec()])
+		# A headless launch has no rendered frame. Preserve the existing setup
+		# probe, but on a real display also wait until the first frame is drawn.
+		if DisplayServer.get_name() != "headless":
+			await RenderingServer.frame_post_draw
+			print("STARTUP first_rendered_frame_usec=%d gpu=%s" % [
+				Time.get_ticks_usec(), RenderingServer.get_video_adapter_name()])
 		get_tree().quit()
 
 

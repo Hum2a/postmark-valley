@@ -137,8 +137,53 @@ the music patch between samples.
 
 `./build.sh test` passed all 255 checks, including title-to-game flow. The
 headless timer stops after setup and does not measure the first rendered frame.
-No new graphical Legion sample was collected, so this does not establish a
-sub-three-second title or first frame on that machine.
+The headless result alone did not establish a sub-three-second title or first
+frame on that machine.
+
+### Rendered follow-up, December 24, 2026
+
+Main revision `b226206` (including the music and earlier mesh work), Windows
+Ryzen 7 5800H and NVIDIA RTX 3070 Laptop GPU, Godot 4.7.2 Standard,
+Compatibility/OpenGL 3.3 NVIDIA 616.56, requested 1920×1080 window with the
+project's 1280×720 viewport. The standard title scene was launched six times
+with assets already imported, Dummy audio driver, and a disposable profile.
+The only temporary instrumentation was to extend `--startup-benchmark` until
+`RenderingServer.frame_post_draw`; that signal now has the same support in the
+probe itself. It measures a completed engine-rendered frame from Godot's tick
+origin, not the OS process launch or monitor scan-out. No sample was discarded.
+
+```sh
+godot --path . --audio-driver Dummy --rendering-method gl_compatibility --resolution 1920x1080 -- --startup-benchmark
+```
+
+Run on a real desktop (not `--headless`). Use a disposable project/profile;
+on Windows the measured copy had a separate temporary project name, so it
+could not load a player's existing save. The headless command still reports
+only village construction and title setup, not a rendered frame.
+
+| Launch | Village (ms) | Title UI ready (s) | First rendered frame (s) |
+|---|---:|---:|---:|
+| 1 | 122.244 | 2.499 | 3.053 |
+| 2 | 116.953 | 1.986 | 2.242 |
+| 3 | 111.466 | 1.970 | 2.219 |
+| 4 | 107.052 | 2.051 | 2.351 |
+| 5 | 118.732 | 1.862 | 2.152 |
+| 6 | 139.394 | 1.913 | 2.187 |
+| Median | 117.843 | 1.978 | 2.230 |
+
+The earlier six interleaved runs on this machine
+([#79 graphical comparison](https://github.com/Hum2a/postmark-valley/issues/79#issuecomment-7711673743))
+reported median 236.4 → 150.0 ms village, 3.89 → 3.82 s title setup and
+4.43 → 4.38 s first drawn frame for the original village mesh change. The
+new measurements are on a later main revision, with a separate session and
+uncontrolled background load/power mode; they are not an isolated
+before/after attribution to the music change.
+
+All six title-ready samples and five of six first-frame samples are under
+three seconds. The typical (median) rendered startup target is now met on
+this tested PC, but the first launch was **3.053 s**, so this is not a
+worst-case/cold-start guarantee. A hardware certification or strict
+every-launch requirement would need more controlled cold runs.
 
 ## Web render pass (#286)
 
