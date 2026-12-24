@@ -43,10 +43,11 @@ func _run() -> void:
 	bike.set("controls_enabled", false)
 	var manager: Node = _game.get("season_manager")
 	await RenderingServer.frame_post_draw
-	print("BENCHMARK META engine=%s os=%s cpu=%s gpu=%s graphics_api=%s renderer=%s resolution=%s vsync=%s fps_cap=%d sample_seconds=%.1f warmup_seconds=%.1f" % [
+	print("BENCHMARK META engine=%s os=%s cpu=%s gpu=%s graphics_api=%s renderer=%s window_size=%s viewport_rect_size=%s vsync=%s fps_cap=%d sample_seconds=%.1f warmup_seconds=%.1f" % [
 		Engine.get_version_info()["string"], OS.get_name(), OS.get_processor_name(),
 		RenderingServer.get_video_adapter_name(), RenderingServer.get_video_adapter_api_version(),
-		RenderingServer.get_current_rendering_method(), get_viewport().get_visible_rect().size,
+		RenderingServer.get_current_rendering_method(), DisplayServer.window_get_size(),
+		get_viewport().get_visible_rect().size,
 		DisplayServer.window_get_vsync_mode(), Engine.max_fps, SAMPLE_SECONDS,
 		WARMUP_USEC / MICROSECONDS_PER_SECOND,
 	])

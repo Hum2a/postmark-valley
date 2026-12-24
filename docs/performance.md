@@ -15,7 +15,11 @@ godot --path . --audio-driver Dummy --rendering-method gl_compatibility --resolu
 
 On Windows, replace the leading `godot` with `& $env:GODOT` in PowerShell if the executable is not on your PATH. Set `$env:GODOT` to the full path to the **console** executable. No export templates are needed.
 
-Keep the window visible and don't play or resize it during the run. Close other demanding apps where practical. The benchmark fixes game time at noon, parks the bike, and keeps the normal game updates running. It uses three fixed camera positions: the post office, the cottage lane, and the riverside path. It warms each view for 1.5 seconds and measures for 3 seconds, so a full run takes about a minute plus startup. VSync and the engine frame cap are off. Read the `BENCHMARK META` line to check which GPU, renderer and resolution actually ran, and look for `BENCHMARK DONE (12 views)` before comparing results. Save the `BENCHMARK CSV` lines if you want to compare runs.
+Keep the window visible and don't play or resize it during the run. Close other demanding apps where practical. The benchmark fixes game time at noon, parks the bike, and keeps the normal game updates running. It uses three fixed camera positions: the post office, the cottage lane, and the riverside path. It warms each view for 1.5 seconds and measures for 3 seconds, so a full run takes about a minute plus startup. VSync and the engine frame cap are off. Read the `BENCHMARK META` line to check which GPU and renderer actually ran,
+and both the actual client window size (`window_size`) and the logical
+viewport rectangle (`viewport_rect_size`). These can differ with project
+stretch settings; neither alone proves internal 3D render resolution.
+Look for `BENCHMARK DONE (12 views)` before comparing results. Save the `BENCHMARK CSV` lines if you want to compare runs.
 
 - **FPS** is completed frames divided by elapsed real time. **Mean frame time** is the average interval between completed frames, not GPU time in isolation.
 - **P95 frame time** is the time that 95% of frames took no longer than. It helps spot slow frames hidden by a good average.
@@ -79,6 +83,41 @@ store-facing requirement. PR #189 for #59 contained quality presets, but
 `scripts/quality_presets.gd` and `docs/quality-presets.md` are absent from this
 main revision; confirm the intended Low setting is available before that run.
 Its integrated graphics 60 FPS target was not verified by the reference run.
+
+### Current development reference (December 24, 2026)
+
+Main revision `b226206`, same Ryzen 7 5800H / RTX 3070 Laptop Windows PC,
+Godot 4.7.2 Standard / Compatibility / OpenGL 3.3 NVIDIA 616.56. One complete
+windowed benchmark in a disposable profile, default project settings,
+VSync and FPS cap off, 1.5-second warmup and 3-second sample for every view.
+The launch requested a 1920×1080 window, but the then-existing metadata
+reported `resolution=(1280.0, 720.0)` (the logical viewport). It did not log
+the actual window size or internal render resolution. This is therefore a
+**1280×720 logical-viewport development reference, not proof of 1080p
+performance**, and not an exported release benchmark.
+
+| Season | View | FPS | P95 frame (ms) |
+|---|---|---:|---:|
+| Spring | Post office | 128.98 | 10.85 |
+| Spring | Cottage lane | 141.24 | 8.82 |
+| Spring | Riverside path | 129.28 | 10.44 |
+| Summer | Post office | 136.88 | 9.28 |
+| Summer | Cottage lane | 139.23 | 9.62 |
+| Summer | Riverside path | 141.06 | 8.46 |
+| Autumn | Post office | 130.22 | 10.02 |
+| Autumn | Cottage lane | 150.78 | 7.95 |
+| Autumn | Riverside path | 115.88 | 13.19 |
+| Winter | Post office | 105.47 | 18.38 |
+| Winter | Cottage lane | 111.65 | 13.46 |
+| Winter | Riverside path | 119.14 | 11.07 |
+
+All 12 views completed; worst P95 18.38 ms (winter post office), peak
+engine-tracked static memory 108.77 MiB and video memory 75.71 MiB.
+The benchmark doesn't measure a human ride, low-end hardware, or the
+release export. The store minimum and recommended tiers remain
+undetermined. Future benchmark output records both window and logical
+viewport sizes to prevent mistaking a requested resolution for observed
+rendering conditions.
 
 ## Startup: village construction (#79)
 
