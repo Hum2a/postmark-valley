@@ -72,161 +72,161 @@
     "id": "ada_willow_cuttings",
     "giver_home": "willow_cottage",
     "title": "Ada's willow cuttings",
-    "offer": "Could you help with Ada's errand? Take this over, then come back and tell me.",
+    "offer": "Could you drop these willow cuttings with Ivy at Foxglove Cottage? No rush, mind.",
     "steps": [
       {
         "type": "deliver",
         "home_id": "foxglove_cottage",
-        "text": "Deliver for Ada's willow cuttings"
+        "text": "Bring Ada's willow cuttings to Foxglove Cottage"
       },
       {
         "type": "visit",
-        "person_id": "ivy",
-        "text": "Report back"
+        "person_id": "ada",
+        "text": "Let Ada know Ivy got the cuttings"
       }
     ],
     "reward": {
       "trust_home": "willow_cottage",
       "trust": 1,
-      "text": "Trust grows"
+      "text": "Ada trusts you more"
     }
   },
   {
     "id": "felix_lantern_oil",
     "giver_home": "lantern_house",
     "title": "Felix's lantern oil",
-    "offer": "Could you help with Felix's errand? Take this over, then come back and tell me.",
+    "offer": "Lantern's running low for the dusk round. Could you pass this tin to Priya at the shop?",
     "steps": [
       {
         "type": "deliver",
         "home_id": "orchard_cottage",
-        "text": "Deliver for Felix's lantern oil"
+        "text": "Take Felix's lantern oil tin to Orchard Cottage"
       },
       {
         "type": "visit",
         "person_id": "felix",
-        "text": "Report back"
+        "text": "Tell Felix the oil tin is with Priya"
       }
     ],
     "reward": {
       "trust_home": "lantern_house",
       "trust": 1,
-      "text": "Trust grows"
+      "text": "Felix trusts you more"
     }
   },
   {
     "id": "noor_blackberries",
     "giver_home": "bramble_cottage",
     "title": "Noor's blackberries",
-    "offer": "Could you help with Noor's errand? Take this over, then come back and tell me.",
+    "offer": "Picked a basket of blackberries before the birds did. Would you take it to Mabel?",
     "steps": [
       {
         "type": "deliver",
         "home_id": "rose_cottage",
-        "text": "Deliver for Noor's blackberries"
+        "text": "Bring Noor's blackberries to Rose Cottage"
       },
       {
         "type": "visit",
         "person_id": "noor",
-        "text": "Report back"
+        "text": "Tell Noor Mabel got the blackberries"
       }
     ],
     "reward": {
       "trust_home": "bramble_cottage",
       "trust": 1,
-      "text": "Trust grows"
+      "text": "Noor trusts you more"
     }
   },
   {
     "id": "stan_mill_key",
     "giver_home": "millers_rest",
     "title": "Stan's mill key",
-    "offer": "Could you help with Stan's errand? Take this over, then come back and tell me.",
+    "offer": "The Hartleys need the spare mill gate key for the brook gauge. Mind dropping it off?",
     "steps": [
       {
         "type": "deliver",
         "home_id": "brook_cottage",
-        "text": "Deliver for Stan's mill key"
+        "text": "Take Stan's spare mill key to Brook Cottage"
       },
       {
         "type": "visit",
         "person_id": "stan",
-        "text": "Report back"
+        "text": "Let Stan know the Hartleys have the key"
       }
     ],
     "reward": {
       "trust_home": "millers_rest",
       "trust": 1,
-      "text": "Trust grows"
+      "text": "Stan trusts you more"
     }
   },
   {
     "id": "ivy_seed_packets",
     "giver_home": "foxglove_cottage",
     "title": "Ivy's seed packets",
-    "offer": "Could you help with Ivy's errand? Take this over, then come back and tell me.",
+    "offer": "Saved spare foxglove seeds for Ada's lane. Could you leave them at Willow Cottage?",
     "steps": [
       {
         "type": "deliver",
         "home_id": "willow_cottage",
-        "text": "Deliver for Ivy's seed packets"
+        "text": "Bring Ivy's seed packets to Willow Cottage"
       },
       {
         "type": "visit",
         "person_id": "ivy",
-        "text": "Report back"
+        "text": "Tell Ivy Ada got the seed packets"
       }
     ],
     "reward": {
       "trust_home": "foxglove_cottage",
       "trust": 1,
-      "text": "Trust grows"
+      "text": "Ivy trusts you more"
     }
   },
   {
     "id": "moss_pond_note",
     "giver_home": "harbour_view",
     "title": "Moss's pond note",
-    "offer": "Could you help with Moss's errand? Take this over, then come back and tell me.",
+    "offer": "The ducks moved nests again. Could you take my note over to the Wrens at Pond Cottage?",
     "steps": [
       {
         "type": "deliver",
         "home_id": "pond_cottage",
-        "text": "Deliver for Moss's pond note"
+        "text": "Deliver Moss's pond note to Pond Cottage"
       },
       {
         "type": "visit",
         "person_id": "moss",
-        "text": "Report back"
+        "text": "Let Moss know the Wrens got the note"
       }
     ],
     "reward": {
       "trust_home": "harbour_view",
       "trust": 1,
-      "text": "Trust grows"
+      "text": "Moss trusts you more"
     }
   },
   {
     "id": "ruth_bridge_parcel",
     "giver_home": "stonebridge_house",
     "title": "Ruth's bridge parcel",
-    "offer": "Could you help with Ruth's errand? Take this over, then come back and tell me.",
+    "offer": "Old Tom wanted a rubbing of the bridge date stone. Take this up the hill when you can.",
     "steps": [
       {
         "type": "deliver",
         "home_id": "hilltop_cottage",
-        "text": "Deliver for Ruth's bridge parcel"
+        "text": "Take Ruth's bridge parcel to Hilltop Cottage"
       },
       {
         "type": "visit",
         "person_id": "ruth",
-        "text": "Report back"
+        "text": "Tell Ruth Old Tom got the parcel"
       }
     ],
     "reward": {
       "trust_home": "stonebridge_house",
       "trust": 1,
-      "text": "Trust grows"
+      "text": "Ruth trusts you more"
     }
   }
 ]
