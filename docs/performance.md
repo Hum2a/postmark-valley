@@ -119,6 +119,54 @@ undetermined. Future benchmark output records both window and logical
 viewport sizes to prevent mistaking a requested resolution for observed
 rendering conditions.
 
+### Observed 1920×1080 window and release-export check (December 25, 2026)
+
+Main revision `f59cdd6`, same Windows 11 / Ryzen 7 5800H / RTX 3070 Laptop
+GPU PC, Godot 4.7.2 Standard / Compatibility / OpenGL 3.3 NVIDIA 616.56.
+With `--resolution 1920x1080`, the updated metadata reported
+`window_size=(1920, 1080)` and `viewport_rect_size=(1280.0, 720.0)`. The
+project's `canvas_items`/`expand` stretch keeps the logical viewport at
+1280×720 while the operating-system window is 1920×1080. These are
+uncontrolled runs: desktop background load, laptop power mode and thermal
+state were not controlled.
+
+| Season | View | Development FPS | Development P95 (ms) |
+|---|---|---:|---:|
+| Spring | Post office | 110.28 | 12.26 |
+| Spring | Cottage lane | 101.68 | 13.43 |
+| Spring | Riverside path | 83.89 | 18.56 |
+| Summer | Post office | 111.15 | 14.09 |
+| Summer | Cottage lane | 73.33 | 19.73 |
+| Summer | Riverside path | 76.13 | 20.68 |
+| Autumn | Post office | 69.11 | 22.13 |
+| Autumn | Cottage lane | 90.79 | 15.71 |
+| Autumn | Riverside path | 86.82 | 16.62 |
+| Winter | Post office | 99.74 | 12.84 |
+| Winter | Cottage lane | 87.37 | 19.95 |
+| Winter | Riverside path | 87.90 | 24.65 |
+
+All 12 development views completed: lowest FPS 69.11 (Autumn post office),
+worst P95 24.65 ms (Winter riverside path), peak static memory 108.84 MiB
+and peak video memory 75.72 MiB. This was the editor executable using the
+benchmark scene directly, not a release export.
+
+Two runs of a Windows Desktop release export from the same revision also
+completed all 12 views with the same reported window and logical viewport.
+Release templates reject editor `--scene` path overrides, so the export used
+a temporary local `run/main_scene` pointing at the benchmark scene; the
+working tree was restored afterwards and no committed setting changed.
+
+| Release-export run | FPS range | Worst P95 (ms) | Peak video (MiB) |
+|---|---:|---:|---:|
+| 1 | 48.63–124.38 | 30.24 (Spring post office) | 81.82 |
+| 2 | 37.29–65.47 | 36.44 (Summer post office) | 73.69 |
+
+Release exports reported peak static memory as `n/a`. The wide difference
+between the two runs shows the uncontrolled machine state; it is not stable
+release evidence, a lower-end PC result, or proof of a recommended tier.
+Neither release run included a short manual ride. The store minimum and
+recommended rows remain **Undetermined**.
+
 ## Startup: village construction (#79)
 
 The village now shares primitive mesh resources with identical dimensions.
