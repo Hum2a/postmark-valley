@@ -15,14 +15,18 @@ to Mabel raises her trust and opens her garden gate shortcut, the first trust
 unlock; chatting with residents builds trust once a day and can offer a
 request. The round summary lists tomorrow's houses and starts Day 2.
 
-In the current build the mail sorting mini-game opens automatically on Day 1.
-PR #306 moves that introduction to Day 3 so the sorting panel does not block
-the first ride.
+PR #306 is merged on `main`, so the mail sorting mini-game introduction now
+waits until Day 3 and does not block the first ride.
 
-The loop above is implemented and covered by the headless autotest (249
-checks). Human pacing on a real browser playtest (MUD-2) is still the open
-acceptance check for #288: the estimates on this page are targets, not
-measured playtest results.
+Resident request copy in `data/requests.json` now uses resident-specific voice
+lines (matching `docs/writing-style.md` and `docs/residents.md`; placeholder
+names remain pending `MUD-201`), and `ada_willow_cuttings` reports back to
+Ada rather than Ivy.
+
+The loop above is implemented and covered by the headless autotest on CI. Human
+pacing on a real browser playtest (`MUD-2`) is still the open acceptance check
+for `#288`: the estimates on this page are targets, not measured playtest
+results.
 
 ## Reading timing from a playtest
 
