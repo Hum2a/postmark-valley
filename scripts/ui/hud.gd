@@ -435,6 +435,9 @@ func _build_pause() -> void:
 			g.sorting_enabled = on
 			if not on:
 				g.sorting_done_today = true)
+	# Graphics quality preset (#330), applied and saved straight away.
+	_make_label(box, tr("Graphics"), 20, Color(0.45, 0.16, 0.14))
+	g._quality_button = _make_button(box, "", func() -> void: g.cycle_quality())
 	# Accessibility settings (#263/#265), saved straight away.
 	_make_label(box, tr("Accessibility"), 20, Color(0.45, 0.16, 0.14))
 	g._reduce_motion_check = _make_check(box, tr("Reduce motion"),
@@ -507,6 +510,8 @@ func _sync_accessibility_controls() -> void:
 		g._reduce_motion_check.set_pressed_no_signal(g.reduce_motion_enabled)
 	if g._captions_check:
 		g._captions_check.set_pressed_no_signal(g.captions_enabled)
+	if g._quality_button:
+		g._quality_button.text = tr("Graphics quality: %s") % tr(g.current_quality)
 	if g._text_size_button:
 		g._text_size_button.text = tr("Text size: %d%%") % int(round(g.text_scale * 100.0))
 

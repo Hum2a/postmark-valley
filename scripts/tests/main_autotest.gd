@@ -637,6 +637,53 @@ func _autotest_tick() -> void:
 			_autotest_check(g.binding_text("bell") == "B"
 				and g.binding_text("pedal_forward").contains("W"),
 				"reset controls restores the defaults")
+			# #330: Low/Medium/High presets apply live and persist.
+			g.season_manager.set_season(g.SeasonManagerScript.Season.SUMMER)
+			g.set_quality("Low")
+			_autotest_check(g.current_quality == "Low"
+				and g.get_viewport().msaa_3d == Viewport.MSAA_DISABLED
+				and absf(g.get_viewport().scaling_3d_scale - 0.75) < 0.01
+				and not g.environment.glow_enabled
+				and not (g.village["grass"] as Node3D).visible
+				and absf(g.sun.directional_shadow_max_distance - 70.0) < 0.01
+				and (g.village["seasonal_particles"]["snow"]
+					as CPUParticles3D).amount == 84
+				and str(read_settings.call().get("graphics_quality", "")) == "Low"
+				and g._quality_button.text.contains("Low"),
+				"Low preset: 0.75 render scale, no glow/grass, 35% particles, persisted")
+			g.season_manager.set_season(g.SeasonManagerScript.Season.SPRING)
+			_autotest_check(not (g.village["grass"] as Node3D).visible,
+				"season change does not resurrect grass on Low")
+			g.season_manager.set_season(g.SeasonManagerScript.Season.SUMMER)
+			# Simulate a restart: reload settings, re-apply as _ready does.
+			g.current_quality = "High"
+			g._load_accessibility_settings()
+			g.apply_quality(g.current_quality)
+			_autotest_check(g.current_quality == "Low"
+				and not g.environment.glow_enabled,
+				"quality survives a settings reload (restart round-trip)")
+			g.set_quality("High")
+			_autotest_check(g.get_viewport().msaa_3d == Viewport.MSAA_4X
+				and absf(g.get_viewport().scaling_3d_scale - 1.0) < 0.01
+				and g.environment.glow_enabled
+				and (g.village["grass"] as Node3D).visible
+				and (g.village["seasonal_particles"]["snow"]
+					as CPUParticles3D).amount == 240
+				and str(read_settings.call().get("graphics_quality", "")) == "High",
+				"High preset: 4x MSAA, full scale/particles, grass+glow, persisted")
+			g.apply_quality("Ultra")
+			_autotest_check(g.current_quality == "Medium"
+				and g.get_viewport().msaa_3d == Viewport.MSAA_DISABLED
+				and absf(g.sun.directional_shadow_max_distance - 110.0) < 0.01,
+				"unknown preset falls back to Medium (shipped defaults)")
+			g.cycle_quality()
+			_autotest_check(g.current_quality == "High"
+				and g._quality_button.text.contains("High"),
+				"pause-menu quality button cycles Medium -> High")
+			g.set_quality("Medium")
+			_autotest_check(str(read_settings.call().get("graphics_quality", ""))
+				== "Medium" and (g.village["grass"] as Node3D).visible,
+				"Medium restored and persisted for the rest of the autotest")
 			g._autotest_step = 12
 			g._feel_state = 0
 			return

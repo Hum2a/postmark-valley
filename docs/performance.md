@@ -21,6 +21,12 @@ viewport rectangle (`viewport_rect_size`). These can differ with project
 stretch settings; neither alone proves internal 3D render resolution.
 Look for `BENCHMARK DONE (12 views)` before comparing results. Save the `BENCHMARK CSV` lines if you want to compare runs.
 
+To measure a graphics preset instead of the default Medium, append
+`--quality=Low` (or `High`) after `--benchmark`; the `BENCHMARK META`
+line records the preset and its shadow/MSAA/render-scale/particle
+settings, and the player's saved quality choice is left untouched.
+See [quality-presets.md](quality-presets.md).
+
 - **FPS** is completed frames divided by elapsed real time. **Mean frame time** is the average interval between completed frames, not GPU time in isolation.
 - **P95 frame time** is the time that 95% of frames took no longer than. It helps spot slow frames hidden by a good average.
 - **Draw calls** are the engine's average draw calls per frame for each view.
@@ -79,10 +85,12 @@ quality. Its tracked static and video memory counters do not establish whole
 process RAM or required VRAM. For each candidate tier, record the exact release
 build revision, CPU, GPU, installed RAM, OS, renderer, resolution, quality,
 worst-view P95, and short-ride result before replacing “Undetermined” with a
-store-facing requirement. PR #189 for #59 contained quality presets, but
-`scripts/quality_presets.gd` and `docs/quality-presets.md` are absent from this
-main revision; confirm the intended Low setting is available before that run.
-Its integrated graphics 60 FPS target was not verified by the reference run.
+store-facing requirement. The Low/Medium/High presets from PR #189 (#59)
+were restored in #330 (`scripts/quality_presets.gd`,
+`docs/quality-presets.md`, benchmark `--quality=Low`), so that run can
+now measure the intended Low configuration. Its integrated graphics
+60 FPS target was not verified by the reference run and is still not
+claimed without physical-hardware measurements.
 
 ### Current development reference (December 24, 2026)
 

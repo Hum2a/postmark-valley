@@ -21,6 +21,7 @@ const DayCycleScript := preload("res://scripts/day_cycle.gd")
 const DialogueScript := preload("res://scripts/dialogue.gd")
 const VillageBuilderScript := preload("res://scripts/village_builder.gd")
 const AudioManagerScript := preload("res://scripts/audio_manager.gd")
+const QualityPresetsScript := preload("res://scripts/quality_presets.gd")
 # MUD-178 split: focused modules driving this node via a weak ref (`g`).
 const HudScript := preload("res://scripts/ui/hud.gd")
 const WorldPresentationScript := preload("res://scripts/systems/world_presentation.gd")
@@ -144,6 +145,8 @@ var text_scale: float = 1.0
 var key_bindings: Dictionary = {}  # action -> Array of physical keycodes
 var _caption_label: Label
 var _caption_timer: float = 0.0
+var current_quality: String = QualityPresetsScript.DEFAULT_NAME
+var _quality_button: Button
 var _reduce_motion_check: CheckBox
 var _captions_check: CheckBox
 var _text_size_button: Button
@@ -227,6 +230,7 @@ func _ready() -> void:
 	day_cycle.set("paused", true)
 	_setup_ui()
 	bike.set("reduce_motion", reduce_motion_enabled)
+	apply_quality(current_quality)
 	audio.connect("caption_cue", show_caption)
 	_ui._sync_accessibility_controls()
 	season_manager.season_changed.connect(_on_season_changed)
@@ -366,6 +370,10 @@ func _load_accessibility_settings() -> void:
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return
 	reduce_motion_enabled = bool(parsed.get("reduce_motion", false))
+	var saved_quality: Variant = parsed.get("graphics_quality", "")
+	if str(saved_quality) == "" and typeof(parsed.get("graphics")) == TYPE_DICTIONARY:
+		saved_quality = parsed["graphics"].get("quality", "")
+	current_quality = QualityPresetsScript.normalized(str(saved_quality))
 	captions_enabled = bool(parsed.get("captions", false))
 	text_scale = _nearest_text_scale(float(parsed.get("text_scale", 1.0)))
 	var saved: Variant = parsed.get("key_bindings", {})
@@ -390,6 +398,7 @@ func _save_accessibility_settings() -> void:
 			if typeof(parsed) == TYPE_DICTIONARY:
 				data = parsed
 	data["reduce_motion"] = reduce_motion_enabled
+	data["graphics_quality"] = current_quality
 	data["captions"] = captions_enabled
 	data["text_scale"] = text_scale
 	data["key_bindings"] = key_bindings
@@ -437,6 +446,54 @@ func set_text_scale(scale: float) -> void:
 func cycle_text_scale() -> void:
 	var index := TEXT_SCALES.find(text_scale)
 	set_text_scale(TEXT_SCALES[(index + 1) % TEXT_SCALES.size()])
+
+
+# Graphics quality presets (#59/#60, restored #330). apply_quality()
+# changes the live renderer only — it never writes settings, so the
+# performance benchmark can force Low without touching the player's
+# saved choice. set_quality() is the player-facing path: apply + save.
+func apply_quality(preset_name: String) -> void:
+	current_quality = QualityPresetsScript.normalized(preset_name)
+	var preset: Dictionary = QualityPresetsScript.preset_for(current_quality)
+	RenderingServer.directional_shadow_atlas_set_size(
+		int(preset["shadow_atlas"]), true)
+	var viewport := get_viewport()
+	if viewport:
+		viewport.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X,
+			Viewport.MSAA_4X, Viewport.MSAA_8X][clampi(
+				[0, 2, 4, 8].find(int(preset["msaa"])), 0, 3)]
+		viewport.scaling_3d_scale = float(preset["render_scale"])
+	if sun:
+		sun.shadow_blur = float(preset["shadow_blur"])
+		sun.directional_shadow_max_distance = float(preset["shadow_distance"])
+	if environment:
+		environment.glow_enabled = bool(preset["glow"])
+	if village.has("seasonal_particles"):
+		for key in village["seasonal_particles"]:
+			var node: Node = village["seasonal_particles"][key]
+			if node is CPUParticles3D:
+				var particles := node as CPUParticles3D
+				if not particles.has_meta("base_amount"):
+					particles.set_meta("base_amount", particles.amount)
+				particles.amount = maxi(1, int(round(
+					float(particles.get_meta("base_amount"))
+					* float(preset["particle_ratio"]))))
+	if village.has("grass"):
+		(village["grass"] as Node3D).visible = bool(preset["grass"]) \
+			and season_manager.current_season != SeasonManagerScript.Season.WINTER
+	if _hud:
+		_ui._sync_accessibility_controls()
+
+
+func set_quality(preset_name: String) -> void:
+	apply_quality(preset_name)
+	_save_accessibility_settings()
+
+
+func cycle_quality() -> void:
+	var index := QualityPresetsScript.NAMES.find(current_quality)
+	set_quality(QualityPresetsScript.NAMES[
+		(index + 1) % QualityPresetsScript.NAMES.size()])
 
 
 func show_caption(text: String) -> void:
