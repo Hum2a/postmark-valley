@@ -132,7 +132,10 @@ func _apply_season() -> void:
 		river_mat.set_shader_parameter("frozen",
 			1.0 if season == g.SeasonManagerScript.Season.WINTER else 0.0)
 	if g.village.has("grass"):
-		(g.village["grass"] as Node3D).visible = season != g.SeasonManagerScript.Season.WINTER
+		# Low quality hides grass tufts (#330); a season change must not
+		# bring them back. Winter hides them on every preset.
+		(g.village["grass"] as Node3D).visible = g.current_quality != "Low" \
+			and season != g.SeasonManagerScript.Season.WINTER
 	if g.village.has("seasonal_particles"):
 		var particles: Dictionary = g.village["seasonal_particles"]
 		(particles["petals"] as Node3D).visible = season == g.SeasonManagerScript.Season.SPRING

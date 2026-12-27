@@ -1,5 +1,10 @@
 # Benchmarks the real game scene without changing gameplay, assets or project settings.
+# Pass --quality=Low|Medium|High (default Medium) to measure a graphics
+# preset (#330); it applies at runtime only and never rewrites the
+# player's saved settings.
 extends Node3D
+
+const QualityPresetsScript := preload("res://scripts/quality_presets.gd")
 
 const SEASONS := ["Spring", "Summer", "Autumn", "Winter"]
 const SPOTS := [
@@ -14,6 +19,7 @@ const BYTES_PER_MIB := 1048576.0
 
 var _game: Node3D
 var _view: Camera3D
+var _quality: String = QualityPresetsScript.DEFAULT_NAME
 
 
 func _ready() -> void:
@@ -26,8 +32,15 @@ func _ready() -> void:
 	Engine.max_fps = 0
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	OS.low_processor_usage_mode = false
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--quality="):
+			_quality = QualityPresetsScript.normalized(
+				arg.trim_prefix("--quality=").capitalize())
 	_game = preload("res://scenes/main.tscn").instantiate()
 	add_child(_game)
+	# Override whatever preset the profile saved; apply_quality() does
+	# not persist, so the player's choice survives the benchmark.
+	_game.call("apply_quality", _quality)
 	_view = Camera3D.new()
 	_view.fov = 60.0
 	add_child(_view)
@@ -43,13 +56,18 @@ func _run() -> void:
 	bike.set("controls_enabled", false)
 	var manager: Node = _game.get("season_manager")
 	await RenderingServer.frame_post_draw
-	print("BENCHMARK META engine=%s os=%s cpu=%s gpu=%s graphics_api=%s renderer=%s window_size=%s viewport_rect_size=%s vsync=%s fps_cap=%d sample_seconds=%.1f warmup_seconds=%.1f" % [
+	var preset: Dictionary = QualityPresetsScript.preset_for(_quality)
+	print("BENCHMARK META engine=%s os=%s cpu=%s gpu=%s graphics_api=%s renderer=%s window_size=%s viewport_rect_size=%s vsync=%s fps_cap=%d sample_seconds=%.1f warmup_seconds=%.1f quality=%s shadow_atlas=%d msaa=%d render_scale=%.2f particle_ratio=%.2f grass=%s glow=%s shadow_distance=%.0f" % [
 		Engine.get_version_info()["string"], OS.get_name(), OS.get_processor_name(),
 		RenderingServer.get_video_adapter_name(), RenderingServer.get_video_adapter_api_version(),
 		RenderingServer.get_current_rendering_method(), DisplayServer.window_get_size(),
 		get_viewport().get_visible_rect().size,
 		DisplayServer.window_get_vsync_mode(), Engine.max_fps, SAMPLE_SECONDS,
-		WARMUP_USEC / MICROSECONDS_PER_SECOND,
+		WARMUP_USEC / MICROSECONDS_PER_SECOND, _quality,
+		int(preset["shadow_atlas"]), int(preset["msaa"]),
+		float(preset["render_scale"]), float(preset["particle_ratio"]),
+		str(bool(preset["grass"])), str(bool(preset["glow"])),
+		float(preset["shadow_distance"]),
 	])
 	print("BENCHMARK CSV season,spot,frames,fps,mean_ms,p95_ms,mean_draw_calls,peak_static_mib,peak_video_mib")
 	for season in SEASONS.size():
